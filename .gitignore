@@ -1,0 +1,11 @@
+# Local/OS/editor junk
+.qwen/
+.ptc-repl-*.js
+__pycache__/
+*.pyc
+*.blend1
+Thumbs.db
+.DS_Store
+
+# Third-party reference models downloaded from ClimateGuard (see hardware/cad/README.md)
+hardware/cad/reference/
