@@ -95,12 +95,12 @@ BOSS_R_BOARD = 2.0
 # board feet: (board, side, y_centre, pcb_edge_x, pcb_top_z, screw_len)
 BOARD_FEET = [
     ("ESP32", "R", 160.0, 17.15, 8.65, 6.0),
-    ("ESP32", "R", 195.0, 17.15, 8.65, 6.0),
-    ("ESP32", "L", 195.0, -11.15, 8.65, 6.0),
+    ("ESP32", "R", 188.0, 17.15, 8.65, 6.0),
+    ("ESP32", "L", 191.5, -11.15, 8.65, 6.0),
     ("RadSensor", "R", 120.0, -15.0, 7.05, 6.0),
     ("RadSensor", "R", 145.0, -15.0, 7.05, 6.0),
-    ("TP4056", "L", 8.0, 10.85, 8.45, 6.0),
-    ("TP4056", "L", 19.5, 10.85, 8.45, 6.0),
+    ("TP4056", "L", 8.0, 10.85, 6.45, 6.0),
+    ("TP4056", "L", 19.5, 10.85, 6.45, 6.0),
     ("MT3608", "R", 34.5, 28.1, 8.45, 6.0),
     ("MT3608", "R", 60.5, 28.1, 8.45, 6.0),
 ]
@@ -108,8 +108,8 @@ BOARD_FEET = [
 BOARD_SUPPORTS = [
     ("RadSensor", -33.0, 112.0, 5.40), ("RadSensor", -33.0, 178.0, 5.40),
     ("RadSensor", -16.8, 120.0, 5.40), ("RadSensor", -16.8, 145.0, 5.40),
-    ("TP4056", 12.5, 8.0, 7.40), ("TP4056", 12.5, 19.5, 7.40),
-    ("TP4056", 26.5, 6.0, 7.40), ("TP4056", 26.5, 23.0, 7.40),
+    ("TP4056", 12.5, 8.0, 5.40), ("TP4056", 12.5, 19.5, 5.40),
+    ("TP4056", 26.5, 6.0, 5.40), ("TP4056", 26.5, 23.0, 5.40),
     ("MT3608", 13.5, 32.0, 7.40), ("MT3608", 13.5, 61.0, 7.40),
     ("MT3608", 26.3, 34.5, 7.40), ("MT3608", 26.3, 60.5, 7.40),
 ]
@@ -128,17 +128,18 @@ BH_CX = -22.0; BH_Y0 = 20.0; BH_Y1 = 97.0; BH_W = 21.0; BH_Z0 = 2.4; BH_H = 20.0
 BH_BASE = 2.0; BH_WALL = 0.9
 BAT_R = 9.3; BAT_LEN = 68.5; BAT_CY = 58.5; BAT_CZ = BH_Z0 + BH_BASE + BAT_R
 
-# panel-mount rocker switch on top end wall (nominal panel cutout 14 x 9 mm, bezel 14.9 x 9.9 mm)
-SW_X = -24.0; SW_Z = 19.0
+# panel-mount rocker switch on BOTTOM end wall, above the charging USB port
+# (nominal panel cutout 14 x 9 mm, bezel 14.9 x 9.9 mm; outside face is -Y, body goes inward +Y)
+SW_X = 19.5; SW_Z = 20.5
 ROCKER_CUT_W = 9.2; ROCKER_CUT_H = 14.2; ROCKER_CUT_R = 1.0    # nominal 9 x 14 + 0.2 mm 3D-print clearance
 ROCKER_BEZEL_W = 9.9; ROCKER_BEZEL_H = 14.9; ROCKER_BEZEL_R = 1.4
-ROCKER_BEZEL_Y0 = 206.02; ROCKER_BEZEL_Y1 = 207.25
+ROCKER_BEZEL_Y0 = -1.25; ROCKER_BEZEL_Y1 = -0.02
 ROCKER_BTN_W = 6.9; ROCKER_BTN_H = 11.7; ROCKER_BTN_R = 0.9
-ROCKER_BTN_Y0 = 206.35; ROCKER_BTN_Y1 = 207.6
+ROCKER_BTN_Y0 = -1.6; ROCKER_BTN_Y1 = -0.35
 ROCKER_BODY_W = 8.8; ROCKER_BODY_H = 13.8; ROCKER_BODY_R = 0.8
-ROCKER_BODY_Y0 = 189.2; ROCKER_BODY_Y1 = 205.8
+ROCKER_BODY_Y0 = 0.2; ROCKER_BODY_Y1 = 16.8
 ROCKER_TERM_W = 3.0; ROCKER_TERM_T = 0.8; ROCKER_TERM_LEN = 4.0;
-ROCKER_TERM_Y0 = 185.2; ROCKER_TERM_Z = (16.5, 21.5)
+ROCKER_TERM_Y0 = 16.8; ROCKER_TERM_Z = (18.0, 23.0)
 
 print("PARAMS OK")
 
@@ -555,11 +556,11 @@ def build_body():
     boolean(body, usb_top, 'DIFFERENCE')
 
     # TP4056 charging USB opening in bottom end wall
-    usb_bot = prism_y("usb_bot", 10.0, 4.4, 1.0, TP_CX, 9.95, -1.0, WALL + 1.0, COL_CASE)
+    usb_bot = prism_y("usb_bot", 10.0, 4.4, 1.0, TP_CX, 7.95, -1.0, WALL + 1.0, COL_CASE)
     boolean(body, usb_bot, 'DIFFERENCE')
 
-    # rocker switch panel cutout in top end wall: nominal 14 x 9 mm rounded rectangle (9 wide x 14 high)
-    sw_hole = prism_y("sw_hole", ROCKER_CUT_W, ROCKER_CUT_H, ROCKER_CUT_R, SW_X, SW_Z, L - WALL - 1.5, L + 1.0, COL_CASE)
+    # rocker switch panel cutout in bottom end wall (above charging USB): nominal 14 x 9 mm rounded rectangle (9 wide x 14 high)
+    sw_hole = prism_y("sw_hole", ROCKER_CUT_W, ROCKER_CUT_H, ROCKER_CUT_R, SW_X, SW_Z, -1.0, WALL + 1.5, COL_CASE)
     boolean(body, sw_hole, 'DIFFERENCE')
 
     return body
@@ -721,6 +722,9 @@ def build_esp32():
     box("ESP32_AMS1117", (6.5, 3.5, 1.7), (ESP_CX + 7.0, 187.5, ESP_PCB_Z1 + 0.85), col, M_black, g)
     for i, (px, py) in enumerate([(-8.5, 180.5), (-6.5, 183.0), (11.0, 181.0), (12.5, 184.5), (5.0, 184.0)]):
         box("ESP32_Passive_%d" % i, (1.6, 0.8, 0.6), (ESP_CX + px, py, ESP_PCB_Z1 + 0.3), col, M_ferrite, g)
+    # gold header pin stubs for the wiring used in the model (real pin positions: 15 pins/row, 2.54 mm pitch)
+    for i, (px, py) in enumerate([(-9.7, 197.5), (-9.7, 194.96), (-9.7, 172.1), (-9.7, 164.48), (15.7, 197.5)]):
+        cylinder("ESP32_PinStub_%d" % i, 0.35, 4.8, (px, py, ESP_PCB_Z1 + 2.4), 'Z', col, M_gold, g, segs=10)
     return g
 
 # ----------------------------- INTERNALS: OLED SSD1306 0.96" -----------------------------
@@ -864,15 +868,15 @@ def build_switch():
     prism_y("Rocker_Body", ROCKER_BODY_W, ROCKER_BODY_H, ROCKER_BODY_R, SW_X, SW_Z, ROCKER_BODY_Y0, ROCKER_BODY_Y1, col, M_black, g)
     # front bezel frame on the outside of the end wall
     bezel = prism_y("Rocker_Bezel", ROCKER_BEZEL_W, ROCKER_BEZEL_H, ROCKER_BEZEL_R, SW_X, SW_Z, ROCKER_BEZEL_Y0, ROCKER_BEZEL_Y1, col, M_black, g)
-    btn_cut = prism_y("Rocker_Bezel_Opening", ROCKER_BTN_W + 0.2, ROCKER_BTN_H + 0.2, ROCKER_BTN_R, SW_X, SW_Z, ROCKER_BTN_Y0 - 0.2, ROCKER_BEZEL_Y1 + 0.6, col, None, None)
+    btn_cut = prism_y("Rocker_Bezel_Opening", ROCKER_BTN_W + 0.2, ROCKER_BTN_H + 0.2, ROCKER_BTN_R, SW_X, SW_Z, ROCKER_BEZEL_Y0 - 0.6, ROCKER_BTN_Y1 + 0.2, col, None, None)
     boolean(bezel, btn_cut, 'DIFFERENCE')
     bezel.parent = g
     # rocker button
     prism_y("Rocker_Button", ROCKER_BTN_W, ROCKER_BTN_H, ROCKER_BTN_R, SW_X, SW_Z, ROCKER_BTN_Y0, ROCKER_BTN_Y1, col, M_switch_btn, g)
     # "I" and "O" markings on the button face (outside face at +Y)
-    box("Rocker_Mark_I", (0.7, 0.12, 3.0), (SW_X, ROCKER_BTN_Y1 + 0.02, SW_Z + 3.2), col, M_white, g)
-    cylinder("Rocker_Mark_O_White", 1.35, 0.12, (SW_X, ROCKER_BTN_Y1 + 0.02, SW_Z - 3.2), 'Y', col, M_white, g, segs=24)
-    cylinder("Rocker_Mark_O_Inner", 0.88, 0.12, (SW_X, ROCKER_BTN_Y1 + 0.035, SW_Z - 3.2), 'Y', col, M_switch_btn, g, segs=24)
+    box("Rocker_Mark_I", (0.7, 0.12, 3.0), (SW_X, ROCKER_BTN_Y0 - 0.02, SW_Z + 3.2), col, M_white, g)
+    cylinder("Rocker_Mark_O_White", 1.35, 0.12, (SW_X, ROCKER_BTN_Y0 - 0.02, SW_Z - 3.2), 'Y', col, M_white, g, segs=24)
+    cylinder("Rocker_Mark_O_Inner", 0.88, 0.12, (SW_X, ROCKER_BTN_Y0 - 0.035, SW_Z - 3.2), 'Y', col, M_switch_btn, g, segs=24)
     # two solder terminals at the back (inside the case)
     for i, tz in enumerate(ROCKER_TERM_Z):
         box("Rocker_Terminal_%d" % i, (ROCKER_TERM_W, ROCKER_TERM_LEN, ROCKER_TERM_T), (SW_X, ROCKER_TERM_Y0 + ROCKER_TERM_LEN / 2.0, tz), col, M_brass, g)
@@ -899,29 +903,50 @@ def wire(name, points, radius, col, material, parent=None):
     return obj
 
 def build_wires():
+    """Complete stage-1 harness: power, GND, 3V3, I2C, battery, HV (18 wires).
+    ESP32 pin mapping (DOIT DevKit V1, 30-pin, USB at +Y):
+      left row x=-9.7, 15 pins from USB end: 1=3V3, 2=GND, 11=GPIO21/SDA, 14=GPIO22/SCL
+      right row x=15.7: 1=VIN(5V), 2=GND;  INT (GPIO34) is not used at stage 1.
+    RadSensor XH-5 pins (left to right): 1=VCC, 2=GND, 3=SCL, 4=SDA, 5=INT (not wired).
+    OLED 4-pin header (left to right): VCC, GND, SCL, SDA.
+    TP4056 pads (left to right at top edge): OUT+, OUT-, B+, B-.
+    MT3608: bottom header pins IN+, IN- (x=15.7, 18.2 at Y=29.5); top header pins OUT+, OUT- (x=15.7, 18.2 at Y=63.7).
+    SA1 rocker (bottom end wall above charging USB): terminals Z=23.0 (TP4056 OUT+ side) and
+    Z=18.0 (MT3608 IN+ side), X=19.5, Y=16.8..20.8.
+    """
     col = COL_GRP["Wires"]; g = empty("GRP_Wires", col)
-    # HV tube wires: RadSensor terminal (bottom end) -> SBM-20 leads on the right side
-    wire("Wire_HV_Anode", [(-27.5, 104.0, 17.6), (-21.0, 101.0, 19.6), (-6.0, 92.0, 21.5), (12.0, 80.0, 21.5), (25.0, 70.5, 19.5), (29.0, 68.0, 18.2)], 0.55, col, M_red, g)
-    wire("Wire_HV_Cathode", [(-23.5, 104.0, 17.6), (-17.0, 110.0, 21.8), (-7.0, 126.0, 23.5), (2.0, 148.0, 24.5), (10.0, 166.0, 25.2), (17.0, 177.0, 23.5), (25.0, 182.2, 20.5), (29.0, 183.0, 18.2)], 0.55, col, M_black_wire, g)
-    # RadSensor I2C/power harness -> ESP32 left header pins
-    rs_colors = [M_red, M_black_wire, M_yellow_wire, M_green_wire]
-    for i in range(4):
-        x0 = RS_CX - 4.2 + i * 1.4
-        y1 = 170.0 + i * 2.54
-        wire("Wire_RadSensor_%d" % i,
-             [(x0, 186.0, 14.4), (x0 + 1.0, 183.0, 15.8), (-12.0, 180.0, 13.0), (-9.7, y1, 9.0)],
-             0.32, col, rs_colors[i], g)
-    # OLED 4-pin header -> ESP32 left header pins
-    oled_colors = [M_red, M_black_wire, M_yellow_wire, M_blue_wire]
-    for i, px in enumerate([-3.81, -1.27, 1.27, 3.81]):
-        wire("Wire_OLED_%d" % i,
-             [(px, 151.8, 23.7), (px, 148.5, 22.0), (-1.5 + i * 1.2, 151.0, 16.0), (-7.5, 158.0 + i * 2.2, 10.0), (-9.7, 165.0 + i * 2.54, 9.2)],
-             0.32, col, oled_colors[i], g)
-    # battery leads -> TP4056 B+/B- pads
-    wire("Wire_Battery_Plus", [(-20.0, 20.5, 7.5), (-20.0, 17.0, 7.4), (-12.0, 15.0, 8.6), (-2.0, 18.5, 9.3), (6.0, 22.5, 9.4), (13.5, 23.8, 8.75)], 0.8, col, M_red, g)
-    wire("Wire_Battery_Minus", [(-24.0, 20.5, 7.5), (-24.0, 17.2, 7.4), (-15.0, 15.0, 8.4), (-5.0, 19.0, 9.3), (3.0, 23.5, 9.4), (16.0, 23.8, 8.75)], 0.8, col, M_black_wire, g)
-    return g
+    # ---- high-voltage tube wires (RadSensor terminal -> SBM-20 leads) ----
+    wire("Wire_HV_Anode", [(-27.5, 104.0, 17.6), (-21.0, 101.0, 19.6), (-6.0, 92.0, 21.5), (12.0, 80.0, 21.5), (25.0, 70.5, 19.5), (28.0, 68.0, 18.0)], 0.55, col, M_red, g)
+    wire("Wire_HV_Cathode", [(-23.5, 104.0, 17.6), (-17.0, 110.0, 21.8), (-7.0, 126.0, 23.5), (2.0, 148.0, 24.5), (10.0, 166.0, 25.2), (17.0, 177.0, 23.5), (25.0, 182.2, 20.5), (28.0, 183.0, 18.0)], 0.55, col, M_black_wire, g)
 
+    # ---- RadSensor XH-5 harness -> ESP32 pins ----
+    wire("Wire_RadSensor_VCC", [(-29.7, 186.0, 14.25), (-26.5, 190.5, 14.0), (-20.0, 195.0, 13.4), (-13.5, 197.3, 13.4), (-9.7, 197.5, 13.45)], 0.45, col, M_red, g)
+    wire("Wire_RadSensor_GND", [(-27.6, 186.0, 14.25), (-24.5, 189.5, 13.8), (-18.0, 193.5, 13.4), (-12.5, 194.9, 13.4), (-9.7, 194.96, 13.45)], 0.45, col, M_black_wire, g)
+    wire("Wire_RadSensor_SCL", [(-25.5, 186.0, 14.25), (-21.5, 184.5, 15.8), (-17.0, 176.5, 16.7), (-13.2, 168.5, 14.6), (-10.8, 165.0, 13.6), (-9.7, 164.48, 13.45)], 0.40, col, M_yellow_wire, g)
+    wire("Wire_RadSensor_SDA", [(-23.4, 186.0, 14.25), (-20.3, 183.0, 16.0), (-17.0, 177.0, 16.8), (-13.6, 173.5, 14.6), (-10.8, 172.3, 13.6), (-9.7, 172.1, 13.45)], 0.40, col, M_green_wire, g)
+
+    # ---- OLED 4-pin harness -> ESP32 pins ----
+    wire("Wire_OLED_VCC", [(-3.81, 151.8, 23.7), (-4.5, 147.5, 22.0), (-9.5, 150.5, 17.5), (-13.0, 160.0, 14.5), (-13.0, 190.0, 13.3), (-11.2, 196.5, 13.4), (-9.7, 197.5, 13.45)], 0.45, col, M_red, g)
+    wire("Wire_OLED_GND", [(-1.27, 151.8, 23.7), (-4.8, 147.8, 21.8), (-9.5, 154.0, 17.0), (-13.0, 165.0, 14.5), (-13.0, 190.0, 13.3), (-11.5, 194.2, 13.4), (-9.7, 194.96, 13.45)], 0.45, col, M_black_wire, g)
+    wire("Wire_OLED_SCL", [(1.27, 151.8, 23.7), (-0.5, 147.5, 22.0), (-5.5, 149.5, 17.8), (-9.5, 154.0, 14.5), (-12.8, 158.5, 13.8), (-11.5, 163.0, 13.6), (-9.7, 164.48, 13.45)], 0.40, col, M_yellow_wire, g)
+    wire("Wire_OLED_SDA", [(3.81, 151.8, 23.7), (0.5, 147.0, 22.0), (-4.8, 148.5, 17.8), (-8.8, 155.5, 14.5), (-12.8, 166.0, 13.8), (-11.5, 171.0, 13.6), (-9.7, 172.1, 13.45)], 0.40, col, M_green_wire, g)
+
+    # ---- 18650 holder -> TP4056 B+/B- pads (B+ = holder top end contact, B- = holder bottom end contact) ----
+    wire("Wire_Battery_Plus", [(-15.6, 94.15, 13.75), (-15.8, 94.8, 19.0), (-14.5, 96.0, 22.7), (-11.8, 96.3, 23.0), (-8.8, 93.5, 22.5), (-6.5, 86.0, 16.0), (-4.5, 75.0, 11.0), (-2.0, 58.0, 9.4), (2.5, 38.0, 9.0), (7.0, 28.6, 8.9), (14.0, 26.5, 8.0), (23.0, 24.0, 6.60)], 0.85, col, M_red, g)
+    wire("Wire_Battery_Minus", [(-15.6, 22.95, 13.75), (-15.2, 23.4, 19.0), (-13.8, 24.6, 22.6), (-11.5, 25.2, 22.95), (-8.8, 27.0, 22.4), (-6.5, 34.0, 17.0), (-4.5, 45.0, 11.5), (-1.5, 56.0, 9.6), (4.0, 38.0, 9.2), (8.0, 28.6, 9.0), (16.5, 26.8, 8.0), (25.5, 24.0, 6.60)], 0.85, col, M_black_wire, g)
+
+    # ---- power chain: TP4056 OUT+ -> SA1 -> MT3608 IN+ ----
+    wire("Wire_Load_TP_OUT_to_SA1", [(13.5, 24.0, 6.60), (14.8, 26.4, 7.6), (17.0, 25.8, 12.0), (18.8, 23.6, 17.0), (19.5, 21.2, 20.2), (19.5, 20.7, 23.0)], 0.90, col, M_red, g)
+    wire("Wire_Load_SA1_to_MT_IN", [(19.5, 20.7, 18.0), (20.5, 22.5, 16.5), (20.2, 26.0, 14.3), (17.5, 28.5, 13.2), (15.7, 29.5, 12.9)], 0.90, col, M_red, g)
+
+    # ---- common GND: TP4056 OUT- -> MT IN- -> MT OUT- -> ESP32 GND (left row pin 2) ----
+    wire("Wire_GND_TP_OUT_to_MT_IN", [(16.0, 24.0, 6.60), (16.5, 26.5, 8.0), (17.0, 28.0, 10.5), (18.2, 29.5, 12.9)], 0.80, col, M_black_wire, g)
+    wire("Wire_GND_MT_IN_to_MT_OUT", [(18.2, 29.5, 12.9), (28.5, 29.6, 11.2), (30.2, 40.0, 10.6), (30.2, 54.0, 10.6), (28.5, 63.0, 11.5), (18.2, 63.7, 12.9)], 0.70, col, M_black_wire, g)
+    wire("Wire_GND_MT_OUT_to_ESP32", [(18.2, 63.7, 12.9), (12.5, 67.0, 11.3), (7.0, 82.0, 9.6), (3.0, 104.0, 9.4), (-4.0, 122.0, 9.4), (-10.0, 140.0, 9.4), (-12.8, 152.0, 9.6), (-13.0, 175.0, 10.5), (-12.2, 190.0, 11.8), (-11.0, 194.0, 13.2), (-9.7, 194.96, 13.45)], 0.80, col, M_black_wire, g)
+
+    # ---- 5 V: MT3608 OUT+ -> ESP32 VIN (right row pin 1) ----
+    wire("Wire_5V_MT_OUT_to_ESP32_VIN", [(15.7, 63.7, 12.9), (12.0, 67.0, 11.2), (6.0, 82.0, 11.0), (-2.0, 112.0, 10.8), (-9.0, 140.0, 11.0), (-10.5, 149.0, 12.0), (-4.0, 154.0, 13.2), (4.0, 162.0, 13.4), (10.0, 178.0, 13.0), (13.5, 188.0, 11.5), (15.7, 197.5, 13.45)], 0.85, col, M_orange_wire, g)
+    return g
 print("Building internals...")
 ti = time.time()
 G_ESP = build_esp32()
@@ -936,7 +961,7 @@ G_WIRES = build_wires()
 # small assembly clearances so parts rest on supports / backplate without coplanar z-fighting
 G_ESP.location.z = 2.05
 G_RS.location.z = 3.05      # lifted 3 mm on support posts (HV/terminal clearance, screw bosses)
-G_TP.location.z = 5.05      # lifted 5 mm on support posts
+G_TP.location.z = 3.05      # lifted 3 mm on support posts (lowered 2 mm to free space for switch above charge port)
 G_MT.location.z = 5.05      # lifted 5 mm on support posts
 G_HOLDER.location.z = 0.05
 G_BAT.location.z = 0.10
@@ -1080,7 +1105,7 @@ report["checks"]["retainers"] = {
     "battery_bar_screws": "2 x M2x8; clearance Ø2.2 in bar; pilot Ø1.8 x 6.2 mm in tall bosses",
     "battery_bar_head_top_z": round(BATT_CLAMP_Z1 + 0.03 + M2_HEAD_H, 2),
     "battery_bottom_stops": "2 fixed lugs with 7 mm central wire channel, top z=10.2",
-    "board_heights_z": {"ESP32_top": 8.65, "RadSensor_top": 7.05, "TP4056_top": 8.45, "MT3608_top": 8.45},
+    "board_heights_z": {"ESP32_top": 8.65, "RadSensor_top": 7.05, "TP4056_top": 6.45, "MT3608_top": 8.45},
 }
 
 report["checks"]["rocker_switch"] = {
@@ -1089,11 +1114,12 @@ report["checks"]["rocker_switch"] = {
     "cutout_radius_mm": ROCKER_CUT_R,
     "panel_wall_mm": WALL,
     "bezel_mm": [ROCKER_BEZEL_W, ROCKER_BEZEL_H],
-    "bezel_protrusion_mm": round(ROCKER_BEZEL_Y1 - L, 2),
+    "bezel_protrusion_mm": round(-ROCKER_BEZEL_Y0, 2),
     "body_mm": [ROCKER_BODY_W, ROCKER_BODY_H, round(ROCKER_BODY_Y1 - ROCKER_BODY_Y0, 1)],
     "body_in_cutout_clearance_per_side_mm": round((ROCKER_CUT_W - ROCKER_BODY_W) / 2.0, 2),
     "center_xz": [SW_X, SW_Z],
     "terminals": "2 pins, back Y=%.1f..%.1f mm, Z=%.1f/%.1f mm" % (ROCKER_TERM_Y0, ROCKER_TERM_Y0 + ROCKER_TERM_LEN, ROCKER_TERM_Z[0], ROCKER_TERM_Z[1]),
+    "wall": "charging end wall Y=0, switch above USB port"
 }
 
 # ----------------------------- SAVE + EXPORT -----------------------------

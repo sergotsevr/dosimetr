@@ -253,15 +253,15 @@ for ob in bpy.data.objects:
 set_camera((175, -105, 250), (-6, 52, 14), lens=72.0)
 p7 = render_to("07_board_and_battery_clamps.png")
 
-# ---------- 08 rocker switch installed (close-up of top end) ----------
+# ---------- 08 rocker switch installed (close-up of charging end, switch above USB) ----------
 all_visible()
-set_camera((60, 340, 62), (-8, 203, 16), lens=64.0)
+set_camera((58, -84, 54), (16, 6, 16), lens=64.0)
 p8 = render_to("08_rocker_switch.png")
 
 # ---------- 09 switch cutout (switch removed) ----------
 all_visible()
 set_hidden(["Switch"], True)
-set_camera((60, 340, 62), (-8, 203, 16), lens=64.0)
+set_camera((58, -84, 54), (16, 6, 16), lens=64.0)
 p9 = render_to("09_switch_cutout.png")
 
 # restore state for saved file
