@@ -1,0 +1,24 @@
+    * Transient load pulse at Vbat=3.7V: 0.12A base -> 0.65A 1ms/50ms
+    .param VBAT=3.7
+    Vbat bint 0 DC {VBAT}
+    Rbat bint bplus 0.08
+    Rprot bplus outplus 0.04
+    Rsw outplus mtin 0.05
+    Rbleed mtin 0 100k
+    V5raw v5raw 0 DC 5.0
+    Sout v5raw v5 mtin 0 SWOUT
+    .model SWOUT SW(Ron=0.001 Roff=1e9 Vt=1.5 Vh=0.3)
+    Rout v5 v5n 0.15
+    Vctrl ctrl 0 PULSE(0 1 10m 0.05m 0.05m 1m 50m)
+    Bload v5n 0 I = V(v5n)*(0.024 + V(ctrl)*0.11)
+    Bin mtin 0 I = (V(v5n)*V(v5n)*(0.024 + V(ctrl)*0.11))/(0.85*(V(mtin)+0.2))
+    .control
+    set noaskquit
+    tran 0.02m 45m
+meas tran v5_min MIN v(v5n) from=10m to=45m
+meas tran v5_max MAX v(v5n) from=10m to=45m
+meas tran ibat_min MIN i(vbat) from=10m to=45m
+meas tran ibat_max MAX i(vbat) from=10m to=45m
+    quit
+    .endc
+    .end

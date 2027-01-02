@@ -1,0 +1,20 @@
+* Dosimeter power chain - behavioral average model
+* Battery 3.7V -> TP4056 protected load path -> SA1 -> MT3608 (5.0V, eta=0.85, Rout=0.15) -> ESP32 5V/VIN
+* Note: system-level average model; TP4056/DW01A and MT3608 switching internals are NOT modeled in detail.
+.param VBAT=3.7 EFF=0.85
+Vbat bint 0 DC {VBAT}
+Rbat bint bplus 0.08
+Rprot bplus outplus 0.04
+Rsw outplus mtin 0.05
+Vout v5 0 DC 5.0
+Rout v5 v5n 0.15
+Vctrl ctrl 0 DC 1.0
+Gload v5n 0 ctrl 0 0.12
+Bin mtin 0 I = (V(v5n)*0.12*V(ctrl))/(0.85*V(mtin))
+.control
+set noaskquit
+op
+print v(bplus) v(outplus) v(mtin) v(v5n) i(vbat) i(vout) i(vctrl)
+quit
+.endc
+.end

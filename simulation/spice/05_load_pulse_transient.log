@@ -1,0 +1,33 @@
+
+Circuit:     * transient load pulse at vbat=3.7v: 0.12a base -> 0.65a 1ms/50ms
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+bint                                       3.7
+bplus                                  3.68551
+outplus                                3.67826
+mtin                                   3.66921
+v5raw                                        5
+v5                                     4.99988
+v5n                                    4.98195
+ctrl                                         0
+vctrl#branch                                 0
+v5raw#branch                         -0.119567
+vbat#branch                          -0.181146
+
+
+No. of Data Rows : 2263
+v5_min              =  4.900836e+00 at=  1.104000e-02
+v5_max              =  4.981945e+00 at=  4.500000e-02
+ibat_min            =  -1.015891e+00 at=  1.005200e-02
+ibat_max            =  -1.811577e-01 at=  1.110000e-02
+ngspice-26 done
+Note: can't find init file.
+Warning: vctrl: no DC value, transient time 0 value used
+

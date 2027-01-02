@@ -7,5 +7,25 @@ __pycache__/
 Thumbs.db
 .DS_Store
 
+# Local build/test scratch (DosimeterHost for Windows)
+.tmp/
+.pytest_cache/
+windows/.venv*/
+windows/build/
+windows/*.spec
+
+# Runtime logs/settings when the fallback next-to-app directory is used
+dosimeter-*.log
+widget*.json
+
+# Generated firmware build outputs
+firmware/.pio/
+firmware/build/
+firmware/build_wokwi/
+
+# Extracted Windows release folders (keep release ZIP archives)
+windows/dist/DosimeterHost/
+windows/dist/DosimeterHost-*/
+
 # Third-party reference models downloaded from ClimateGuard (see hardware/cad/README.md)
 hardware/cad/reference/

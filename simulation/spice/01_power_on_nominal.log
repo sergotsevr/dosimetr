@@ -1,0 +1,16 @@
+
+Circuit:     * power on nominal: vbat=3.7v, load~0.12a
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+
+No. of Data Rows : 1
+v(bplus) = 3.685508e+00
+v(outplus) = 3.678262e+00
+v(mtin) = 3.669205e+00
+v(v5n) = 4.981945e+00
+i(vbat) = -1.81146e-01
+i(v5raw) = -1.19567e-01
+ngspice-26 done
+Note: can't find init file.
+

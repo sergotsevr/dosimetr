@@ -1,0 +1,21 @@
+    * Power ON peak: Vbat=4.2V, load~0.65A
+    .param VBAT=4.2
+    Vbat bint 0 DC {VBAT}
+    Rbat bint bplus 0.08
+    Rprot bplus outplus 0.04
+    Rsw outplus mtin 0.05
+    Rbleed mtin 0 100k
+    V5raw v5raw 0 DC 5.0
+    Sout v5raw v5 mtin 0 SWOUT
+    .model SWOUT SW(Ron=0.001 Roff=1e9 Vt=1.5 Vh=0.3)
+    Rout v5 v5n 0.15
+    Vctrl ctrl 0 DC 1.0
+    Bload v5n 0 I = V(v5n)*(0.024 + V(ctrl)*0.11)
+    Bin mtin 0 I = (V(v5n)*V(v5n)*(0.024 + V(ctrl)*0.11))/(0.85*(V(mtin)+0.2))
+    .control
+    set noaskquit
+    op
+print v(bplus) v(outplus) v(mtin) v(v5n) i(vbat) i(v5raw)
+    quit
+    .endc
+    .end

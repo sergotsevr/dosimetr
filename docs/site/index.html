@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Дозиметр-радиометр: RadSensor + СБМ-20, ESP32 и OLED SSD1306</title>
+<meta name="description" content="Требования и архитектура дозиметра-радиометра на плате RadSensor со счётчиком Гейгера СБМ-20, ESP32-WROOM-32 и OLED SSD1306 128x64.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- ================= САЙДБАР ================= -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <div class="brand-dot"></div>
+        <div class="brand-title">Дозиметр-радиометр</div>
+      </div>
+      <div class="brand-sub">RadSensor · СБМ-20 · ESP32 · SSD1306</div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <div class="nav-label">Документ</div>
+      <a href="#overview"><span class="num">01</span>Обзор</a>
+      <a href="#scope"><span class="num">02</span>Решения и изменения</a>
+      <a href="#requirements"><span class="num">03</span>Требования</a>
+      <a href="#hardware"><span class="num">04</span>Аппаратная часть</a>
+      <a href="#calibration"><span class="num">05</span>Калибровка</a>
+      <a href="#architecture"><span class="num">06</span>Архитектура</a>
+      <a href="#risks"><span class="num">07</span>Риски</a>
+      <a href="#ui"><span class="num">08</span>Интерфейс</a>
+      <div class="nav-label">Планирование</div>
+      <a href="#plan"><span class="num">09</span>План реализации</a>
+      <a href="#open"><span class="num">10</span>Открытые вопросы</a>
+      <a href="#outofscope"><span class="num">11</span>Вне скоупа</a>
+      <a href="#sources"><span class="num">12</span>Источники</a>
+    </nav>
+  </aside>
+
+  <div class="scrim" id="scrim"></div>
+
+  <!-- ================= КОНТЕНТ ================= -->
+  <main class="content">
+
+    <div class="topbar">
+      <button class="btn btn-menu" id="menuBtn" aria-label="Меню">☰ Разделы</button>
+      <div class="topbar-info">v0.3 · этап проектирования</div>
+      <div class="topbar-actions">
+        <button class="btn" id="themeBtn" aria-pressed="false">◐ Тема</button>
+      </div>
+    </div>
+
+    <!-- ---------- 01 ОБЗОР ---------- -->
+    <section class="hero" id="overview">
+      <div class="hero-eyebrow">Этап проектирования — код ещё не пишется</div>
+      <h1>Дозиметр-радиометр на RadSensor, СБМ-20 и ESP32</h1>
+      <p class="lede">
+        Модульный дозиметр-радиометр на счётчике Гейгера-Мюллера <strong>СБМ-20</strong>,
+        установленном на внешних клеммах, с выводом показаний на OLED-экран 128×64.
+        Документ собирает требования и архитектуру; реализация — следующий шаг.
+      </p>
+
+      <div class="fact-row">
+        <div class="fact">
+          <div class="fact-k">Плата</div>
+          <div class="fact-v accent-y">RadSensor</div>
+        </div>
+        <div class="fact">
+          <div class="fact-k">Счётчик</div>
+          <div class="fact-v">СБМ-20 · выносной</div>
+        </div>
+        <div class="fact">
+          <div class="fact-k">Чувствительность</div>
+          <div class="fact-v accent-y">60–75 имп/мкР</div>
+        </div>
+        <div class="fact">
+          <div class="fact-k">Анодное напряжение</div>
+          <div class="fact-v">400 В</div>
+        </div>
+        <div class="fact">
+          <div class="fact-k">Контроллер</div>
+          <div class="fact-v">ESP32-WROOM-32</div>
+        </div>
+        <div class="fact">
+          <div class="fact-k">Дисплей</div>
+          <div class="fact-v accent-b">SSD1306 128×64</div>
+        </div>
+        <div class="fact">
+          <div class="fact-k">Адрес I2C</div>
+          <div class="fact-v">0x66 · 0x3C</div>
+        </div>
+        <div class="fact">
+          <div class="fact-k">Кабель до трубки</div>
+          <div class="fact-v">≤ 10 см</div>
+        </div>
+      </div>
+
+      <div class="callout danger" style="margin-top:28px">
+        <div class="callout-icon">!</div>
+        <div class="callout-body">
+          <div class="callout-title">Главное, что определяет весь проект</div>
+          <p>
+            Плата RadSensor по умолчанию откалибрована на трубку, с которой поставляется
+            модуль RadSens: в регистре <code>0x12</code> записано <strong>105 имп/мкР</strong>.
+            Реальная чувствительность вашего <strong>СБМ-20 — 60–75 имп/мкР</strong>.
+          </p>
+          <p>
+            Пока регистр не перезаписан, модуль делит на неверный коэффициент и
+            <strong>занижает показания на 29–43%</strong>. Это не погрешность измерения,
+            а систематическая ошибка калибровки, и она устранена не будет, пока значение
+            не заменено. См. <a href="#calibration">раздел 05</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 02 СКОУП ---------- -->
+    <section id="scope">
+      <h2><span class="sec-num">02</span> Решения и изменения</h2>
+
+      <h3>2.1 Что уточнилось относительно версии 0.1</h3>
+      <p>
+        Первая редакция документа была построена на связке RadSens со счётчиком СБМ20-1.
+        Фактическая конфигурация другая, и это меняет не только названия.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Параметр</th><th>Было в v0.1</th><th>Фактически</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Плата</strong></td><td>RadSens 1v6/2v6</td><td><strong>RadSensor</strong> — плата под самостоятельную установку трубки</td></tr>
+            <tr><td><strong>Счётчик</strong></td><td>СБМ20-1</td><td><strong>СБМ-20</strong></td></tr>
+            <tr><td><strong>Монтаж трубки</strong></td><td>распаяна на плате</td><td><strong>выносная, на клеммах</strong>, кабель ≤ 10 см</td></tr>
+            <tr><td><strong>Чувствительность</strong></td><td>105 имп/мкР</td><td><strong>60–75 имп/мкР</strong>, разброс до ±20%</td></tr>
+            <tr><td><strong>Регистр <code>0x12</code></strong></td><td>только чтение</td><td><strong>обязательная запись</strong> при настройке</td></tr>
+            <tr><td><strong>Разъём платы</strong></td><td>5 контактов: VCC, GND, SCL, SDA, INT</td><td><strong>4 контакта: GND, VDD, SCK, SDA</strong> (SCK = SCL), без <code>INT</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Документация описывает не ту конфигурацию</div>
+          <p>
+            Приложенный даташит — на RadSens 1v6/2v6 <strong>со уже установленной СБМ20-1</strong>.
+            Все метрологические характеристики из него (диапазон 14,4 … 144 000 мкР/ч,
+            разброс ±15%, габарит 89 × 21 × 13,5 мм) описывают именно ту конфигурацию
+            и на связку RadSensor + СБМ-20 <strong>не переносятся</strong>.
+          </p>
+          <p>
+            Регистровая модель при этом совпадает — официальный пример
+            <code>examples/RadSensor</code> работает через ту же библиотеку
+            <code>CG_RadSens</code> и тот же адрес <code>0x66</code>.
+          </p>
+        </div>
+      </div>
+
+      <h3>2.2 Подтверждённые решения</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:170px">Параметр</th><th>Решение</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Плата</strong></td><td>RadSensor (монтаж собственной трубки)</td></tr>
+            <tr><td><strong>Счётчик</strong></td><td>СБМ-20, выносной, на внешних клеммах, кабель до 10 см</td></tr>
+            <tr><td><strong>Контроллер</strong></td><td>ESP32-WROOM-32 DevKit V1 (30/38 pin)</td></tr>
+            <tr><td><strong>Дисплей</strong></td><td>OLED SSD1306 128×64, жёлто-голубой</td></tr>
+            <tr><td><strong>Питание</strong></td><td>Автономно — 18650 Li-ion (3,0–4,2 В) → TP4056 с защитой → SA1 → MT3608 (5,00 В) → ESP32 5V/VIN; RadSensor и OLED — от ESP32 3V3. USB — для зарядки (при SA1 ВЫКЛ) и прошивки; работа от банки одновременно с зарядкой не предусмотрена. Глубокий сон и контроль заряда — этап 2</td></tr>
+            <tr><td><strong>Функции этапа 1</strong></td><td>Только локальный дисплей: мощность дозы + счётчик импульсов</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- 03 ТРЕБОВАНИЯ ---------- -->
+    <section id="requirements">
+      <h2><span class="sec-num">03</span> Требования</h2>
+
+      <h3>3.1 Функциональные — измерение</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:70px">ID</th><th>Требование</th></tr></thead>
+          <tbody>
+            <tr><td class="id-cell">FR-1</td><td>Определять наличие платы на шине I2C при старте и контролировать ID устройства (<code>0x7D</code>)</td></tr>
+            <tr><td class="id-cell">FR-2</td><td>Читать интенсивность излучения по динамическому окну счёта — режим поиска локальных загрязнений</td></tr>
+            <tr><td class="id-cell">FR-3</td><td>Читать интенсивность излучения по статическому окну счёта — точный радиационный фон</td></tr>
+            <tr><td class="id-cell">FR-4</td><td>Вести накопленный счёт импульсов с момента включения</td></tr>
+            <tr><td class="id-cell">FR-5</td><td><strong>Калибровка:</strong> прочитать регистр <code>0x12</code>; если значение не совпадает с заданным для СБМ-20 — записать корректное</td></tr>
+            <tr><td class="id-cell">FR-6</td><td>Показывать в диагностике версию прошивки платы и фактически установленную чувствительность</td></tr>
+            <tr><td class="id-cell">FR-7</td><td>Корректно переживать пропадание и восстановление связи по I2C без перезагрузки</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>3.2 Функциональные — отображение</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:70px">ID</th><th>Требование</th></tr></thead>
+          <tbody>
+            <tr><td class="id-cell">FR-8</td><td>Выводить текущую мощность дозы крупным шрифтом</td></tr>
+            <tr><td class="id-cell">FR-9</td><td>Выводить оба значения (динамическое и статическое) с подписями</td></tr>
+            <tr><td class="id-cell">FR-10</td><td>Выводить накопленный счёт импульсов</td></tr>
+            <tr><td class="id-cell">FR-11</td><td>Выводить индикатор состояния связи с датчиком и признак прогрева статического окна</td></tr>
+            <tr><td class="id-cell">FR-12</td><td>Обновлять экран не реже 1 раза в секунду, без мерцания</td></tr>
+            <tr><td class="id-cell">FR-13</td><td>Предупреждать на экране, если чувствительность не откалибрована</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>3.3 Нефункциональные</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:80px">ID</th><th>Требование</th></tr></thead>
+          <tbody>
+            <tr><td class="id-cell">NFR-1</td><td>Главный цикл неблокирующий: ни одного <code>delay()</code> в рабочем цикле</td></tr>
+            <tr><td class="id-cell">NFR-2</td><td>Опрос датчика не чаще 1 Гц — иначе теряются импульсы (см. риск <a href="#r1">R-1</a>)</td></tr>
+            <tr><td class="id-cell">NFR-3</td><td>Экран не должен мерцать: кадровый буфер, а не <code>OLED_NO_BUFFER</code></td></tr>
+            <tr><td class="id-cell">NFR-4</td><td>Питание платы строго 3,0–3,5 В; подача 5 В недопустима</td></tr>
+            <tr><td class="id-cell">NFR-5</td><td><strong>Запись в <code>0x12</code> — только при реальном расхождении:</strong> регистр энергонезависимый, лишние записи расходуют его ресурс</td></tr>
+            <tr><td class="id-cell">NFR-6</td><td>Код собирается и для Arduino IDE, и для PlatformIO</td></tr>
+            <tr><td class="id-cell">NFR-7</td><td>Все константы (адреса, периоды, пины, целевая чувствительность) — в одном конфигурационном заголовке</td></tr>
+            <tr><td class="id-cell">NFR-8</td><td>Разделение слоёв: драйверы не знают про UI, UI не знает про I2C</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- 04 ЖЕЛЕЗО ---------- -->
+    <section id="hardware">
+      <h2><span class="sec-num">04</span> Аппаратная часть</h2>
+
+      <h3>4.1 Состав</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:50px">№</th><th>Компонент</th><th style="width:110px">Кол-во</th><th>Примечание</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><strong>Плата RadSensor</strong></td><td>1</td><td>без трубки, I2C <code>0x66</code></td></tr>
+            <tr><td>2</td><td><strong>Счётчик СБМ-20</strong></td><td>1</td><td>выносной, 400 В, 60–75 имп/мкР</td></tr>
+            <tr><td>3</td><td><strong>ESP32-WROOM-32 DevKit V1</strong></td><td>1</td><td>—</td></tr>
+            <tr><td>4</td><td><strong>OLED 0,96" 128×64 I2C</strong></td><td>1</td><td>SSD1306, жёлто-голубой</td></tr>
+            <tr><td>5</td><td>Клеммные колодки под трубку</td><td>2 контакта</td><td>с изоляцией, рассчитаны на 400 В</td></tr>
+            <tr><td>6</td><td>Кабель до трубки</td><td>≤ 10 см</td><td>витая пара или тонкий коаксиал</td></tr>
+            <tr><td>7</td><td><strong>TP4056 с защитой</strong></td><td>1</td><td>вход 5 В; отдельные B+/B− и OUT+/OUT−, защита DW01A + FS8205A (или защищённая банка)</td></tr>
+            <tr><td>8</td><td><strong>18650 Li-ion</strong></td><td>1</td><td>3,6/3,7 В, максимум 4,2 В; не LiFePO4; защищённая или с защитой TP4056</td></tr>
+            <tr><td>9</td><td><strong>Держатель 18650</strong></td><td>1</td><td>с проводами и ключом полярности; проверить длину под защищённую банку</td></tr>
+            <tr><td>10</td><td><strong>MT3608, регулируемый</strong></td><td>1</td><td>повышающий преобразователь; выход выставить 5,00 В ДО подключения ESP32</td></tr>
+            <tr><td>11</td><td><strong>Выключатель SA1</strong></td><td>1</td><td>разрывает цепь TP4056 OUT+ → MT3608 IN+; номинал ≥1 А DC</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>4.2 Цоколёвка разъёма платы</h3>
+      <p>
+        На фактических модулях (плата RadSensor и OLED) установлен <strong>4-контактный разъём</strong>
+        с подписями на плате <strong>GND / VDD / SCK / SDA</strong>. Подключать по подписям на плате:
+        порядок контактов у разных экземпляров может отличаться от порядка в таблице.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:150px">Подпись на плате</th><th>Назначение</th><th style="width:150px">ESP32</th></tr></thead>
+          <tbody>
+            <tr><td><strong>GND</strong></td><td>Земля</td><td>GND</td></tr>
+            <tr><td><strong>VDD</strong></td><td>Питание модуля — <strong>3,0…3,5 В</strong> (в даташите обозначено VCC)</td><td>3V3</td></tr>
+            <tr><td><strong>SCK</strong></td><td>Линия тактирования I2C (в даташите — I2C-SCL; на части модулей подписано SCL)</td><td>GPIO22</td></tr>
+            <tr><td><strong>SDA</strong></td><td>Линия данных I2C (I2C-SDA)</td><td>GPIO21</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Вывода INT на разъёме нет</div>
+          <p>
+            Раздел 5 даташита RadSens противоречив: указан разъём XH-2.54 <strong>4 P</strong>,
+            но в таблице перечислены 5 контактов с INT. На фактической плате выведены только четыре контакта;
+            импульсный выход наружу не разведён. Счёт импульсов берётся по I2C из регистра <code>0x09</code>,
+            как и в текущей прошивке.
+          </p>
+        </div>
+      </div>
+      <p>Если на RadSensor подписи отличаются (VCC / GND / SCL / SDA) — это те же цепи: VCC = VDD, SCL = SCK.</p>
+      <p>Отдельно от этого разъёма трубка подключается к своим клеммам — анод и катод.</p>
+
+      <h3>4.3 Схема подключения</h3>
+      <p>
+        Схема разделена на две части: силовую (заряд и питание) и сигнальную (I2C, HV).
+        Радиационная часть и I2C не меняются; изменился только источник 3,3 В — им остаётся штатный
+        стабилизатор ESP32.
+      </p>
+
+      <h4>4.3.1 Силовая цепь</h4>
+      <div class="schematic">
+        <svg viewBox="0 0 980 350" role="img" aria-label="Силовая цепь: USB 5 В — TP4056 с защитой — 18650; выход через SA1 на MT3608, 5,00 В на ESP32 5V/VIN; 3,3 В с ESP32 на RadSensor и OLED">
+          <!-- ===== провода силовой цепи ===== -->
+          <g class="svg-wire">
+            <line class="w-pwr" x1="126" y1="82"  x2="200" y2="82"/>
+            <line class="w-gnd" x1="126" y1="122" x2="200" y2="122"/>
+            <line class="w-pwr" x1="390" y1="75"  x2="470" y2="75"/>
+            <line class="w-pwr" x1="390" y1="112" x2="470" y2="112"/>
+            <line class="w-pwr" x1="390" y1="190" x2="466" y2="190"/>
+            <line class="w-pwr" x1="594" y1="190" x2="615" y2="190"/>
+            <line class="w-gnd" x1="390" y1="225" x2="615" y2="225"/>
+            <line class="w-5v"  x1="770" y1="190" x2="810" y2="190"/>
+            <line class="w-gnd" x1="770" y1="225" x2="810" y2="225"/>
+          </g>
+
+          <!-- ===== USB-вход зарядки ===== -->
+          <rect class="svg-box" x="16" y="50" width="110" height="92" rx="10"/>
+          <text class="svg-boxlabel" x="71" y="74" text-anchor="middle">USB 5 В</text>
+          <text class="svg-note" x="71" y="92" text-anchor="middle">только зарядка</text>
+          <text class="svg-note" x="71" y="112" text-anchor="middle">5 В · ≥1 А</text>
+
+          <!-- ===== TP4056 ===== -->
+          <rect class="svg-box" x="200" y="30" width="190" height="230" rx="10"/>
+          <text class="svg-boxlabel" x="295" y="54" text-anchor="middle">TP4056 + защита</text>
+          <text class="svg-note" x="295" y="68" text-anchor="middle">DW01A + FS8205A</text>
+          <g class="svg-pin">
+            <text x="212" y="86">IN+</text>
+            <text x="212" y="126">IN−</text>
+            <text x="378" y="79" text-anchor="end">B+</text>
+            <text x="378" y="116" text-anchor="end">B−</text>
+            <text x="378" y="194" text-anchor="end">OUT+</text>
+            <text x="378" y="229" text-anchor="end">OUT−</text>
+          </g>
+          <text class="svg-note" x="295" y="144" text-anchor="middle">Li-ion, 1S, 4,2 В</text>
+          <text class="svg-note" x="295" y="251" text-anchor="middle">B± — только к банке</text>
+
+          <!-- ===== 18650 ===== -->
+          <rect class="svg-box" x="470" y="30" width="175" height="100" rx="10"/>
+          <text class="svg-boxlabel" x="557" y="54" text-anchor="middle">18650 Li-ion</text>
+          <text class="svg-note" x="557" y="70" text-anchor="middle">3,6/3,7 В · макс. 4,2 В</text>
+          <g class="svg-pin">
+            <text x="482" y="79">B+</text>
+            <text x="482" y="116">B−</text>
+          </g>
+          <text class="svg-note" x="557" y="98" text-anchor="middle">одна банка</text>
+          <text class="svg-note" x="557" y="150" text-anchor="middle" style="fill:#ff5c5c">B− — только к банке!</text>
+
+          <!-- ===== выключатель ===== -->
+          <rect class="svg-box" x="466" y="164" width="128" height="52" rx="8"/>
+          <text class="svg-boxlabel" x="530" y="184" text-anchor="middle">SA1</text>
+          <text class="svg-note" x="530" y="202" text-anchor="middle">вкл / выкл</text>
+
+          <!-- ===== MT3608 ===== -->
+          <rect class="svg-box" x="615" y="145" width="155" height="125" rx="10"/>
+          <text class="svg-boxlabel" x="692" y="165" text-anchor="middle">MT3608</text>
+          <text class="svg-note" x="692" y="180" text-anchor="middle">выход 5,0 В</text>
+          <g class="svg-pin">
+            <text x="627" y="194">IN+</text>
+            <text x="627" y="229">IN−</text>
+            <text x="758" y="194" text-anchor="end">OUT+</text>
+            <text x="758" y="229" text-anchor="end">OUT−</text>
+          </g>
+
+          <!-- ===== ESP32 ===== -->
+          <rect class="svg-box" x="810" y="140" width="155" height="135" rx="10"/>
+          <text class="svg-boxlabel" x="887" y="162" text-anchor="middle">ESP32</text>
+          <text class="svg-note" x="887" y="177" text-anchor="middle">DevKit V1</text>
+          <g class="svg-pin">
+            <text x="822" y="194">5V/VIN</text>
+            <text x="822" y="229">GND</text>
+          </g>
+          <text class="svg-note" x="887" y="258" text-anchor="middle">3,3 В → датчик и OLED</text>
+
+          <!-- ===== подписи напряжений и контактов ===== -->
+          <text class="svg-note" x="428" y="181" text-anchor="middle">3,0–4,2 В</text>
+          <text class="svg-note" x="790" y="181" text-anchor="middle">5,0 В</text>
+          <text class="svg-note" x="692" y="297" text-anchor="middle">выставить 5,00 В тестером</text>
+          <text class="svg-note" x="887" y="297" text-anchor="middle">5 В — только на 5V/VIN</text>
+          <text class="svg-note" x="490" y="326" text-anchor="middle">GND общий: OUT− TP4056 = IN− MT3608 = GND ESP32. B− — только к минусу банки.</text>
+
+          <!-- ===== контакты ===== -->
+          <g class="svg-pinmark">
+            <circle cx="126" cy="82" r="3"/><circle cx="126" cy="122" r="3"/>
+            <circle cx="200" cy="82" r="3"/><circle cx="200" cy="122" r="3"/>
+            <circle cx="390" cy="75" r="3"/><circle cx="390" cy="112" r="3"/>
+            <circle cx="390" cy="190" r="3"/><circle cx="390" cy="225" r="3"/>
+            <circle cx="470" cy="75" r="3"/><circle cx="470" cy="112" r="3"/>
+            <circle cx="466" cy="190" r="3"/><circle cx="594" cy="190" r="3"/>
+            <circle cx="615" cy="190" r="3"/><circle cx="615" cy="225" r="3"/>
+            <circle cx="770" cy="190" r="3"/><circle cx="770" cy="225" r="3"/>
+            <circle cx="810" cy="190" r="3"/><circle cx="810" cy="225" r="3"/>
+          </g>
+        </svg>
+
+        <div class="legend">
+          <span class="legend-item"><span class="legend-line" style="background:#fbbf24"></span>USB 5 В → заряд; 3,0–4,2 В: банка → SA1 → MT3608</span>
+          <span class="legend-item"><span class="legend-line" style="background:#ff8a4c"></span>5,0 В → ESP32 5V/VIN</span>
+          <span class="legend-item"><span class="legend-line" style="background:#8b95a5"></span>GND (общий)</span>
+        </div>
+      </div>
+
+      <p>
+        GND общий для TP4056 OUT−, MT3608 IN−/OUT− и ESP32 GND. Вывод B− TP4056 к этому GND не подключается.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Цепь</th><th>Откуда</th><th>Куда</th><th>Примечание</th></tr></thead>
+          <tbody>
+            <tr><td>Заряд</td><td>USB 5 В: +5 В, GND</td><td>TP4056 IN+, IN−</td><td>только зарядка; источник 5 В с запасом по току (модуль обычно 1 А)</td></tr>
+            <tr><td>Банка</td><td>TP4056 B+, B−</td><td>Держатель 18650: +, −</td><td>строго по полярности; B− — только к минусу банки</td></tr>
+            <tr><td>Нагрузка</td><td>TP4056 OUT+</td><td>SA1 → MT3608 IN+</td><td>питание нагрузки снимается только с OUT+ и OUT−, через защиту</td></tr>
+            <tr><td>Общий GND</td><td>TP4056 OUT−</td><td>MT3608 IN−/OUT−, ESP32 GND</td><td>не путать с B−</td></tr>
+            <tr><td>5 В</td><td>MT3608 OUT+ (5,00 В)</td><td>ESP32 5V/VIN</td><td>нельзя на 3V3, VDD RadSensor или VDD OLED</td></tr>
+            <tr><td>3,3 В</td><td>ESP32 3V3</td><td>RadSensor VDD, OLED VDD</td><td>без изменений; RadSensor — 3,0–3,5 В</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>4.3.2 Сигнальная часть</h4>
+      <p>
+        Плата и OLED висят на одной шине I2C — адреса не конфликтуют:
+        <code>0x66</code> против <code>0x3C</code>. Трубка вынесена на клеммы коротким кабелем.
+        5 В от MT3608 подаётся только на вход ESP32 5V/VIN; 3,3 В для RadSensor и OLED
+        по-прежнему снимается с вывода 3V3 ESP32.
+      </p>
+
+      <div class="schematic">
+        <svg viewBox="0 0 900 400" role="img" aria-label="Сигнальная схема подключения ESP32, RadSensor, OLED и выносного счётчика СБМ-20">
+          <!-- ===== вертикальные стволы шины ===== -->
+          <g class="svg-wire">
+            <line class="w-vcc" x1="250" y1="70"  x2="250" y2="265"/>
+            <line class="w-gnd" x1="285" y1="95"  x2="285" y2="290"/>
+            <line class="w-scl" x1="320" y1="120" x2="320" y2="315"/>
+            <line class="w-sda" x1="355" y1="145" x2="355" y2="340"/>
+          </g>
+
+          <!-- ===== зазоры на пересечениях ===== -->
+          <g class="svg-halo">
+            <line x1="190" y1="100" x2="247" y2="100"/>
+            <line x1="190" y1="150" x2="282" y2="150"/>
+            <line x1="190" y1="200" x2="317" y2="200"/>
+            <line x1="190" y1="250" x2="352" y2="250"/>
+            <line x1="253" y1="70"  x2="460" y2="70"/>
+            <line x1="288" y1="95"  x2="460" y2="95"/>
+            <line x1="323" y1="120" x2="460" y2="120"/>
+            <line x1="358" y1="145" x2="460" y2="145"/>
+            <line x1="253" y1="265" x2="460" y2="265"/>
+            <line x1="288" y1="290" x2="460" y2="290"/>
+            <line x1="323" y1="315" x2="460" y2="315"/>
+            <line x1="358" y1="340" x2="460" y2="340"/>
+            <line x1="683" y1="110" x2="703" y2="110"/>
+            <line x1="683" y1="140" x2="703" y2="140"/>
+            <line x1="749" y1="110" x2="773" y2="110"/>
+            <line x1="749" y1="140" x2="773" y2="140"/>
+          </g>
+
+          <!-- ===== провода ===== -->
+          <g class="svg-wire">
+            <line class="w-vcc" x1="190" y1="100" x2="250" y2="100"/>
+            <line class="w-gnd" x1="190" y1="150" x2="285" y2="150"/>
+            <line class="w-scl" x1="190" y1="200" x2="320" y2="200"/>
+            <line class="w-sda" x1="190" y1="250" x2="355" y2="250"/>
+            <line class="w-vcc" x1="250" y1="70"  x2="460" y2="70"/>
+            <line class="w-gnd" x1="285" y1="95"  x2="460" y2="95"/>
+            <line class="w-scl" x1="320" y1="120" x2="460" y2="120"/>
+            <line class="w-sda" x1="355" y1="145" x2="460" y2="145"/>
+            <line class="w-vcc" x1="250" y1="265" x2="460" y2="265"/>
+            <line class="w-gnd" x1="285" y1="290" x2="460" y2="290"/>
+            <line class="w-scl" x1="320" y1="315" x2="460" y2="315"/>
+            <line class="w-sda" x1="355" y1="340" x2="460" y2="340"/>
+            <!-- высоковольтная цепь -->
+            <line class="w-hv"  x1="680" y1="110" x2="706" y2="110"/>
+            <line class="w-gnd" x1="680" y1="140" x2="706" y2="140"/>
+            <line class="w-hv"  x1="746" y1="110" x2="776" y2="110"/>
+            <line class="w-gnd" x1="746" y1="140" x2="776" y2="140"/>
+          </g>
+
+          <!-- ===== ESP32 ===== -->
+          <rect class="svg-box" x="15" y="60" width="175" height="280" rx="10"/>
+          <text class="svg-boxlabel" x="102" y="88" text-anchor="middle">ESP32-WROOM-32</text>
+          <text class="svg-note" x="102" y="102" text-anchor="middle">DevKit V1 · 3,3 В</text>
+          <g class="svg-pin" text-anchor="end">
+            <text x="180" y="103">3V3</text>
+            <text x="180" y="153">GND</text>
+            <text x="180" y="203">GPIO22 / SCK</text>
+            <text x="180" y="253">GPIO21 / SDA</text>
+          </g>
+          <g class="svg-pinmark">
+            <circle cx="190" cy="100" r="3"/><circle cx="190" cy="150" r="3"/>
+            <circle cx="190" cy="200" r="3"/><circle cx="190" cy="250" r="3"/>
+          </g>
+
+          <!-- ===== RadSensor ===== -->
+          <text class="svg-boxlabel" x="570" y="30" text-anchor="middle">Плата RadSensor</text>
+          <rect class="svg-box" x="460" y="40" width="220" height="150" rx="10"/>
+          <g class="svg-pin">
+            <text x="472" y="73">VDD</text>
+            <text x="472" y="98">GND</text>
+            <text x="472" y="123">SCK</text>
+            <text x="472" y="148">SDA</text>
+          </g>
+          <text class="svg-note" x="560" y="123" text-anchor="middle">I2C 0x66</text>
+          <text class="svg-note" x="668" y="113" text-anchor="end">HV</text>
+          <text class="svg-note" x="668" y="143" text-anchor="end">GND</text>
+          <g class="svg-pinmark">
+            <circle cx="460" cy="70" r="3"/><circle cx="460" cy="95" r="3"/>
+            <circle cx="460" cy="120" r="3"/><circle cx="460" cy="145" r="3"/>
+            <circle cx="680" cy="110" r="3"/><circle cx="680" cy="140" r="3"/>
+          </g>
+
+          <!-- ===== клеммы ===== -->
+          <rect class="svg-box" x="706" y="90" width="40" height="80" rx="6"/>
+          <text class="svg-note" x="726" y="185" text-anchor="middle">клеммы</text>
+          <text class="svg-note" x="726" y="60" text-anchor="middle">кабель</text>
+          <text class="svg-note" x="726" y="78" text-anchor="middle">≤ 10 см</text>
+
+          <!-- ===== СБМ-20 ===== -->
+          <rect class="svg-box" x="776" y="85" width="110" height="90" rx="10"/>
+          <text class="svg-boxlabel" x="831" y="125" text-anchor="middle">СБМ-20</text>
+          <text class="svg-note" x="831" y="142" text-anchor="middle">анод / катод</text>
+          <g class="svg-pinmark">
+            <circle cx="776" cy="110" r="3"/><circle cx="776" cy="140" r="3"/>
+          </g>
+          <text class="svg-note" x="831" y="168" text-anchor="middle" style="fill:#ff5c5c">400 В на клеммах!</text>
+
+          <!-- ===== OLED ===== -->
+          <text class="svg-boxlabel" x="570" y="230" text-anchor="middle">OLED SSD1306 128×64</text>
+          <rect class="svg-box" x="460" y="240" width="220" height="110" rx="10"/>
+          <g class="svg-pin">
+            <text x="472" y="268">VDD</text>
+            <text x="472" y="293">GND</text>
+            <text x="472" y="318">SCK</text>
+            <text x="472" y="343">SDA</text>
+          </g>
+          <text class="svg-note" x="668" y="268" text-anchor="end">только 3,3 В</text>
+          <text class="svg-note" x="668" y="318" text-anchor="end">I2C 0x3C</text>
+          <g class="svg-pinmark">
+            <circle cx="460" cy="265" r="3"/><circle cx="460" cy="290" r="3"/>
+            <circle cx="460" cy="315" r="3"/><circle cx="460" cy="340" r="3"/>
+          </g>
+        </svg>
+
+        <div class="legend">
+          <span class="legend-item"><span class="legend-line" style="background:#ff8a4c"></span>3V3 → VDD</span>
+          <span class="legend-item"><span class="legend-line" style="background:#8b95a5"></span>GND</span>
+          <span class="legend-item"><span class="legend-line" style="background:#34d399"></span>SCK (= SCL)</span>
+          <span class="legend-item"><span class="legend-line" style="background:#38bdf8"></span>SDA</span>
+          <span class="legend-item"><span class="legend-line" style="background:#ff5c5c"></span>HV 400 В (анод)</span>
+        </div>
+      </div>
+
+      <h3>4.4 Критичные аппаратные правила</h3>
+
+      <div class="callout danger">
+        <div class="callout-icon">!</div>
+        <div class="callout-body">
+          <div class="callout-title">400 В вынесены на внешние клеммы</div>
+          <p>
+            Трубка за пределами платы — значит высоковольтная цепь идёт по проводам и
+            выходит на клеммы, к которым можно прикоснуться.
+          </p>
+          <p>
+            Клеммы закрыть изоляцией, шаг должен исключать случайное перекрытие, анодный
+            провод — минимальной длины, в отдельной изоляции.
+            <strong>Никогда не размыкать анодную цепь при включённом HV-генераторе.</strong>
+            При отладке сначала отключать HV (регистр <code>0x11</code>), потом трогать клеммы.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout danger">
+        <div class="callout-icon">!</div>
+        <div class="callout-body">
+          <div class="callout-title">Полярность трубки</div>
+          <p>
+            У СБМ-20 анод и катод различаются. При обратном включении счётчик не даст
+            импульсов — и это легко принять за неисправность всей схемы, уйдя в долгую
+            отладку не той причины. Проверить полярность по маркировке трубки
+            <strong>до первого включения</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Наводки на анодную цепь</div>
+          <p>
+            Анодный узел высокоомный и одновременно является входом счётчика — он
+            чувствителен к наводкам. Даже на 10 см кабеля возможны ложные счёты от касания
+            провода, от рядом лежащих линий I2C и от импульсных помех ESP32.
+          </p>
+          <p>
+            Кабель — витая пара или тонкий коаксиал, второй провод/экран на GND.
+            Прокладывать анодный провод отдельно от I2C и от антенны Wi-Fi.
+            После сборки проверить отсутствие ложных счётов при шевелении кабеля.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout danger">
+        <div class="callout-icon">!</div>
+        <div class="callout-body">
+          <div class="callout-title">RadSensor — только 3V3</div>
+          <p>
+            Даташит: 3,0…3,5 В, абсолютный максимум 3,5 В. Подача 5 В на VDD RadSensor выведет
+            модуль из строя. Вывод 5V/VIN ESP32 — это его штатный вход 5 В; от MT3608 на него
+            приходит 5,00 В, а 3,3 В для RadSensor и OLED даёт стабилизатор ESP32.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout danger">
+        <div class="callout-icon">!</div>
+        <div class="callout-body">
+          <div class="callout-title">OLED тоже питать от 3V3, а не от 5 В</div>
+          <p>
+            Если запитать OLED от 5 В, его подтягивающие резисторы I2C окажутся подключены
+            к 5 В. На линиях SDA/SCK (SCL) появится 5 В — это недопустимо и для ESP32
+            (не толерантен к 5 В), и для входа платы.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout danger">
+        <div class="callout-icon">!</div>
+        <div class="callout-body">
+          <div class="callout-title">18650 и TP4056: одна банка Li-ion, защита обязательна</div>
+          <p>
+            18650 — Li-ion 3,6/3,7 В с зарядом до 4,2 В; TP4056 не подходит для LiFePO4 и для 2S.
+            Использовать плату TP4056 с защитой (DW01A + FS8205A) и/или защищённую банку;
+            незащищённую банку с платой без защиты не использовать.
+          </p>
+          <p>
+            B+/B− — только к держателю банки с соблюдением полярности, нагрузка — только с OUT+/OUT−.
+            <strong>B− не соединять с GND системы.</strong> Без изменения Rprog модуль обычно заряжает током 1 А:
+            сверить с допустимым током конкретной банки, иначе выбрать плату/настройку на меньший ток.
+            Заряжать на негорючей поверхности под присмотром; повреждённые, вздутые или сильно разряженные
+            банки не использовать. Защита не заменяет зарядник и не измеряет заряд.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout danger">
+        <div class="callout-icon">!</div>
+        <div class="callout-body">
+          <div class="callout-title">MT3608: сначала 5,00 В, потом ESP32</div>
+          <p>
+            Заводское напряжение регулируемого модуля может быть выше 5 В — это повредит ESP32.
+            Сначала подключить банку к TP4056, оставив ESP32 отключённым, включить SA1 и измерить
+            напряжение на OUT+/OUT− MT3608. Выставить <strong>5,00 В</strong>, зафиксировать регулятор
+            и только после этого подключать MT3608 OUT+ к ESP32 5V/VIN, а OUT− — к GND.
+            На вывод 3V3, VDD RadSensor и VDD OLED 5 В не подавать. После включения ESP32 проверить
+            5 В и 3,3 В под нагрузкой.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Нет зарядки во время работы и обратного питания</div>
+          <p>
+            У TP4056 нет power-path: нагрузка на OUT+ во время заряда мешает корректному окончанию
+            заряда, а MT3608 тянет ток из заряда. Одновременно с этим USB ESP32 и MT3608 пытались бы
+            питать один и тот же вход 5V/VIN. Поэтому:
+          </p>
+          <p>
+            <strong>Автономная работа</strong> — SA1 ВКЛ, оба USB отключены;
+            <strong>зарядка</strong> — SA1 ВЫКЛ, USB ESP32 отключён, 5 В подаётся только на TP4056 IN;
+            <strong>прошивка/отладка</strong> — SA1 ВЫКЛ, USB только к ESP32, вход TP4056 не запитан.
+            Схема не является UPS; для работы во время зарядки нужен отдельный power-path,
+            в эту схему он не входит.
+          </p>
+        </div>
+      </div>
+
+      <h4>Режимы работы</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Режим</th><th>SA1</th><th>USB ESP32</th><th>5 В на TP4056 IN</th><th>Что происходит</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Автономная работа</strong></td><td>ВКЛ</td><td>отключён</td><td>отключён</td><td>18650 → MT3608 5,00 В → ESP32 → 3,3 В на RadSensor и OLED</td></tr>
+            <tr><td><strong>Зарядка</strong></td><td>ВЫКЛ</td><td>отключён</td><td>подключён</td><td>заряжается только 18650; нагрузка отключена</td></tr>
+            <tr><td><strong>Прошивка / отладка</strong></td><td>ВЫКЛ</td><td>подключён</td><td>отключён</td><td>ESP32 питается от USB; банка не разряжается и не заряжается через эту цепь</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Подтяжки и скорость шины</div>
+          <p>
+            Модуль OLED почти всегда имеет собственные подтяжки 10 кОм — на 100 кГц этого
+            достаточно. Даташит допускает до 400 кГц, но на этапе 1 ставим
+            <strong>100 кГц</strong>.
+          </p>
+        </div>
+      </div>
+
+      <h3>4.5 Обязательная проверка при первом включении</h3>
+
+      <h4>4.5.1 Силовая часть</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:50px">№</th><th style="width:300px">Что проверить</th><th>Как</th></tr></thead>
+          <tbody>
+            <tr><td>П-1</td><td>Тип, состояние и полярность 18650</td><td>По маркировке/паспорту: Li-ion 3,6/3,7 В, заряд 4,2 В, не LiFePO4. Осмотреть банку и держатель, измерить напряжение. Должно быть 3,0–4,2 В, без вздутия и повреждений; иначе не использовать</td></tr>
+            <tr><td>П-2</td><td>Защита и подключение TP4056</td><td>Убедиться, что есть защита DW01A + FS8205A или защищённая банка. B+/B− — только к банке с соблюдением полярности, нагрузка — с OUT±, B− не на GND системы</td></tr>
+            <tr><td>П-3</td><td>Выход MT3608 без нагрузки</td><td>Банка в TP4056, ESP32 отключён, SA1 ВКЛ. Мультиметр на OUT+/OUT− MT3608; выставить 5,00 В регулятором и зафиксировать его</td></tr>
+            <tr><td>П-4</td><td>Питание после подключения ESP32</td><td>SA1 ВЫКЛ. Подключить 5 В к 5V/VIN и GND, 3,3 В — к VDD RadSensor и OLED. Включить SA1; проверить ≈5,0 В на 5V/VIN, ≈3,3 В на 3V3 и 3,0–3,5 В на VDD RadSensor. Нагрева и запаха быть не должно</td></tr>
+            <tr><td>П-5</td><td>Автономный запуск</td><td>USB отключены, SA1 ВКЛ. ESP32 запускается и работает без перезапусков; 5 В и 3,3 В не проседают, MT3608 и банка не перегреваются</td></tr>
+            <tr><td>П-6</td><td>Зарядка</td><td>SA1 ВЫКЛ, USB ESP32 отключён. Подать 5 В (≥1 А) только на TP4056 IN. Проверить индикацию и ток заряда; после окончания измерить банку (≈4,20 В) и отключить зарядник. Перегрев, вздутие или отсутствие роста напряжения — прекратить</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Измерения на работающей плате</div>
+          <p>
+            Пользоваться изолированными щупами и не касаться клемм трубки и анодной цепи:
+            RadSensor создаёт 400 В. Любые переключения — только при SA1 ВЫКЛ и отключённом USB.
+          </p>
+        </div>
+      </div>
+
+      <h4>4.5.2 Измерительная часть</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:50px">№</th><th style="width:300px">Что проверить</th><th>Как</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Анодное напряжение на трубке</td><td>Высоковольтным пробником: должно быть в пределах плато СБМ-20 (номинал 400 В)</td></tr>
+            <tr><td>2</td><td>Полярность трубки</td><td>По маркировке; косвенно — по появлению счёта</td></tr>
+            <tr><td>3</td><td>Отсутствие ложных счётов</td><td>При выключенном HV счётчик должен стоять: единичные импульсы — норма, устойчивый поток — нет</td></tr>
+            <tr><td>4</td><td>Ложные счёты при механическом воздействии</td><td>Пошевелить кабель трубки — резкого роста счёта быть не должно</td></tr>
+            <tr><td>5</td><td>Реакция на источник</td><td>Поднести к трубке контрольный источник и убедиться в росте показаний</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>4.6 Бюджет питания и оценка автономности</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Потребитель</th><th style="width:150px">Тип.</th><th style="width:120px">Макс.</th></tr></thead>
+          <tbody>
+            <tr><td>Плата RadSensor (HV-генератор)</td><td>~20 мА</td><td>~50 мА</td></tr>
+            <tr><td>OLED (весь экран зажжён)</td><td>~24 мА (0,08 Вт при 3,3 В)</td><td>—</td></tr>
+            <tr><td>ESP32 (Wi-Fi выключен)</td><td>~40 мА</td><td>—</td></tr>
+            <tr><td>USB-UART чип платы разработчика</td><td>~15 мА</td><td>—</td></tr>
+            <tr><td><strong>Итого</strong></td><td><strong>~100 мА</strong></td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        От USB — с запасом. При питании от банки 5 В для ESP32 формирует MT3608, а 3,3 В — штатный
+        стабилизатор DevKit. Оценка по таблице (≈100 мА при 3,3 В, около 0,33 Вт) при КПД преобразования
+        80–90% даёт средний ток от 18650 ≈0,10–0,12 А. Для банки 3000 мА·ч это порядка 25–30 часов
+        идеализированного расчёта без глубокого сна. Реальное время меньше из-за пиков ESP32, потерь LDO
+        и USB-UART, саморазряда и КПД; его нужно измерить на макете. Контроля заряда в прошивке нет.
+        Для заметного роста автономности нужны глубокий сон ESP32 и отключение HV между измерениями.
+      </p>
+      <p style="color:var(--text-faint);font-size:14px">
+        Для RadSensor собственное потребление в приложенном даташите не указано — цифры
+        взяты по RadSens как оценка того же порядка и требуют измерения.
+      </p>
+    </section>
+
+    <!-- ---------- 05 КАЛИБРОВКА ---------- -->
+    <section id="calibration">
+      <h2><span class="sec-num">05</span> Калибровка чувствительности</h2>
+      <p class="lede">Центральный вопрос проекта. Ошибка здесь обесценивает все измерения.</p>
+
+      <h3>5.1 Почему это критично</h3>
+      <p>Радиометр считает мощность дозы по формуле из даташита:</p>
+      <pre><code>RAD = N × 3600 / (Pср × dT)</code></pre>
+      <p>
+        где <code>Pср</code> — чувствительность трубки в имп/мкР. Значение хранится
+        в регистре <code>0x12</code> энергонезависимой памяти платы и по умолчанию равно
+        <strong>105</strong> — заводскому коэффициенту трубки, с которой поставляется RadSens.
+      </p>
+      <p>
+        Реальная чувствительность СБМ-20 — <strong>60–75 имп/мкР</strong>. Если регистр
+        не тронуть, модуль будет делить на 105 вместо, например, 65:
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Реальная чувствительность</th><th>Что покажет модуль при <code>0x12</code> = 105</th><th>Ошибка</th></tr></thead>
+          <tbody>
+            <tr><td>60 имп/мкР</td><td>57% от истинного значения</td><td><strong>занижение на 43%</strong></td></tr>
+            <tr><td>67 имп/мкР</td><td>64% от истинного</td><td>занижение на 36%</td></tr>
+            <tr><td>75 имп/мкР</td><td>71% от истинного</td><td>занижение на 29%</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout info">
+        <div class="callout-icon">i</div>
+        <div class="callout-body">
+          <div class="callout-title">Даташит прямо предусматривает этот сценарий</div>
+          <p>
+            «Имеется возможность по I2C корректировать чувствительность счётчика
+            к ионизирующему излучению, что позволяет использовать на данном модуле другие
+            счётчики с аналогичным анодным напряжением питания».
+          </p>
+        </div>
+      </div>
+
+      <h3>5.2 Что записывать</h3>
+      <p>
+        Чувствительность СБМ-20 — не одно число, а диапазон 60–75 с разбросом до ±20%
+        между экземплярами. Возможны два подхода:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:260px">Подход</th><th>Что пишем в <code>0x12</code></th><th>Точность</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>По паспорту экземпляра</strong> (рекомендуется)</td>
+              <td>Паспортное значение конкретной трубки</td>
+              <td>Наилучшая из достижимых</td>
+            </tr>
+            <tr>
+              <td><strong>По номиналу диапазона</strong></td>
+              <td>Середина диапазона, <strong>≈ 67</strong></td>
+              <td>Остаточная погрешность до ±20%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Разброс ±20% без эталона неустраним</div>
+          <p>
+            Это ограничение самой трубки, а не схемы. Его нужно честно показывать
+            в документации на изделие, а не прятать.
+          </p>
+        </div>
+      </div>
+
+      <h3>5.3 Как это делается программно</h3>
+      <p>Библиотека <code>CG_RadSens</code> предоставляет готовые методы:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:250px">Метод</th><th>Назначение</th></tr></thead>
+          <tbody>
+            <tr><td><code>getSensitivity()</code></td><td>читает <code>0x12</code>/<code>0x13</code>, собирает little-endian (<code>res[1] * 256 + res[0]</code>)</td></tr>
+            <tr><td><code>setSensitivity(uint16_t)</code></td><td>пишет младший байт в <code>0x12</code>, пауза 15 мс, затем старший в <code>0x13</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Порядок работы в прошивке:</p>
+<pre><code>1. init() → проверить ID устройства
+2. прочитать getSensitivity()
+3. сравнить с RAD_SENSITIVITY_IMP_PER_UR из config.h
+4. если отличается  → setSensitivity(...) → перечитать → убедиться
+   если совпадает    → ничего не писать (экономия ресурса NVM)
+5. при несовпадении после записи → показать предупреждение на экране (FR-13)</code></pre>
+
+      <h3>5.4 Диапазон измерения пересчитывается</h3>
+      <p>
+        Даташитные пределы 14,4 … 144 000 мкР/ч соответствуют темпам счёта
+        <strong>0,42 и 4200 имп/с</strong> при чувствительности 105. Верхний предел,
+        очевидно, ограничен мёртвым временем трубки: 4200 имп/с — это примерно 80%
+        от теоретического максимума 1/190 мкс ≈ 5260 имп/с.
+      </p>
+      <p>При другой чувствительности те же граничные темпы счёта дают другие значения мощности дозы:</p>
+      <pre><code>нижняя граница ≈ 1 512 / Pср        мкР/ч
+верхняя граница ≈ 15 120 000 / Pср  мкР/ч</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Чувствительность</th><th>Оценочный диапазон</th></tr></thead>
+          <tbody>
+            <tr><td>60 имп/мкР</td><td>≈ 25 … 252 000 мкР/ч</td></tr>
+            <tr><td>67 имп/мкР</td><td>≈ 23 … 226 000 мкР/ч</td></tr>
+            <tr><td>75 имп/мкР</td><td>≈ 20 … 202 000 мкР/ч</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Это оценка, а не паспортные данные</div>
+          <p>
+            Расчёт получен переносом граничных темпов счёта и предполагает, что ограничения
+            определяются теми же физическими механизмами (статистика набора — снизу,
+            мёртвое время — сверху). Для СБМ-20 мёртвое время и протяжённость плато могут
+            отличаться, поэтому <strong>фактические границы подлежат экспериментальному
+            уточнению</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout ok">
+        <div class="callout-icon">✓</div>
+        <div class="callout-body">
+          <div class="callout-title">Практический вывод</div>
+          <p>
+            С менее чувствительной трубкой диапазон в сторону больших доз формально
+            расширяется, но <strong>нижняя граница поднимается</strong> — измерение слабого
+            фона становится грубее, чем у RadSens. Для дозиметра фона это важнее, чем
+            запас по верхнему пределу.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 06 АРХИТЕКТУРА ---------- -->
+    <section id="architecture">
+      <h2><span class="sec-num">06</span> Программная архитектура</h2>
+
+      <h3>6.1 Слои</h3>
+      <div class="layers">
+        <div class="layer l-app">
+          <div class="layer-name">app/</div>
+          <div class="layer-desc"><code>main.ino</code> / <code>main.cpp</code> — <code>setup()</code>, <code>loop()</code>, неблокирующий планировщик, однократная калибровка при старте</div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer l-ui">
+          <div class="layer-name">ui/</div>
+          <div class="layer-desc"><code>UiRenderer</code> — что именно рисовать: раскладка, форматирование чисел, единицы, индикаторы</div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer l-dom">
+          <div class="layer-name">domain/</div>
+          <div class="layer-desc"><code>DosimeterService</code>, <code>RadiationState</code> — накопление импульсов, здоровье связи, прогрев окна, статус калибровки</div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer l-drv">
+          <div class="layer-name">drivers/</div>
+          <div class="layer-desc"><code>RadSensDriver</code> (включая проверку и запись калибровки), <code>DisplayDriver</code></div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer l-cfg">
+          <div class="layer-name">config.h</div>
+          <div class="layer-desc">Пины, адреса, периоды, <code>RAD_SENSITIVITY_IMP_PER_UR</code></div>
+        </div>
+      </div>
+
+      <div class="callout ok">
+        <div class="callout-icon">✓</div>
+        <div class="callout-body">
+          <div class="callout-title">Правило зависимостей</div>
+          <p>
+            Стрелки идут только вниз. Драйверы не включают ничего из UI, UI получает готовую
+            структуру <code>RadiationState</code> и не знает, что данные пришли по I2C.
+          </p>
+        </div>
+      </div>
+
+      <h3>6.2 Модули и зоны ответственности</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:190px">Модуль</th><th>Ответственность</th><th style="width:200px">Чего НЕ делает</th></tr></thead>
+          <tbody>
+            <tr><td><code>config.h</code></td><td>Пины, адрес <code>0x66</code>, период опроса, тайминги UI, <strong>целевая чувствительность</strong>, флаги отладки</td><td>—</td></tr>
+            <tr><td><code>drivers/<br>RadSensDriver</code></td><td>Обёртка над <code>CG_RadSens</code>: инициализация, <strong>различение «ошибка чтения» и «ноль»</strong>, кэш последнего валидного значения, диагностика, <strong>проверка и запись калибровки</strong></td><td>Не форматирует строки, не рисует</td></tr>
+            <tr><td><code>drivers/<br>DisplayDriver</code></td><td>Инициализация SSD1306, кадровый буфер, <code>flush()</code>, шрифты, поворот</td><td>Не решает, какие цифры показывать</td></tr>
+            <tr><td><code>domain/<br>DosimeterService</code></td><td>Периодический опрос по таймеру, накопление импульсов, производные (CPS), прогрев статика, статус связи и калибровки</td><td>Не знает про пиксели и про I2C API</td></tr>
+            <tr><td><code>ui/<br>UiRenderer</code></td><td>Раскладка 128×64, форматирование чисел, единицы, индикаторы</td><td>Не читает датчик</td></tr>
+            <tr><td><code>app/main</code></td><td>Инициализация, неблокирующий планировщик, однократная процедура калибровки при старте</td><td>Не содержит бизнес-логики</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>6.3 Модель данных — контракт между слоями</h3>
+<pre><code>struct RadiationState {
+    float    doseRateDynamic;    // мкР/ч, динамическое окно
+    float    doseRateStatic;     // мкР/ч, статическое окно
+    uint32_t pulsesTotal;        // импульсов с момента включения
+    uint16_t pulsesLastPeriod;   // импульсов за последний период опроса
+    float    cps;                // импульсов в секунду (расчётное)
+    uint8_t  firmwareVersion;    // версия прошивки платы
+    uint16_t sensitivityActive;  // фактически установленная в 0x12, имп/мкР
+    uint16_t sensitivityTarget;  // заданная в config.h, имп/мкР
+    bool     calibrationOk;      // запись подтверждена перечитыванием
+    bool     sensorOnline;       // связь есть
+    uint32_t sensorUptimeSec;    // сколько секунд идёт измерение
+    float    warmupPct;          // 0..100, заполнение статического окна
+    bool     staticValid;        // статическое значение достоверно
+};</code></pre>
+
+      <h3>6.4 Планировщик</h3>
+      <p>Один неблокирующий цикл на <code>millis()</code>, без <code>delay()</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Задача</th><th style="width:130px">Период</th><th>Обоснование</th></tr></thead>
+          <tbody>
+            <tr><td>Опрос платы (импульсы + обе интенсивности)</td><td><strong>1000 мс</strong></td><td>Регистры обновляются 1 раз в секунду; критично для счётчика импульсов, см. <a href="#r1">R-1</a></td></tr>
+            <tr><td>Отрисовка экрана</td><td><strong>500 мс</strong></td><td>Вдвое быстрее обновления данных: экран отзывчив, но не мерцает</td></tr>
+            <tr><td>Проверка связи / диагностика</td><td><strong>5000 мс</strong></td><td>Реакция на отключение датчика без перезагрузки</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Калибровка выполняется <strong>один раз в <code>setup()</code></strong>, до входа
+        в рабочий цикл: она требует пауз по 15 мс, и в цикле ей делать нечего.
+      </p>
+
+      <h3>6.5 Поток данных</h3>
+      <div class="ascii-flow">Плата RadSensor                 ESP32                          OLED
+  I2C 0x66                      │                              │
+  ├ 0x00 ID, 0x01 версия ──────►│ RadSensDriver                │
+  ├ 0x12 чувствительность ──┬──►│   ├ проверка калибровки      │
+  │                         │   │   ├ валидация                │
+  │   ◄── запись 0x12/0x13 ─┘   │   ├ накопление импульсов     │
+  ├ 0x03..0x05 ── 24 бит ──────►│   └ RadiationState           │
+  ├ 0x06..0x08 ── 24 бит ──────►│         │                    │
+  └ 0x09..0x0A ── 16 бит ──────►│         ▼                    │
+                                │  DosimeterService (1 Гц)     │
+                                │         │                    │
+                                │         ▼                    │
+                                │  UiRenderer ── кадр ────────►│ SSD1306</div>
+    </section>
+
+    <!-- ---------- 07 РИСКИ ---------- -->
+    <section id="risks">
+      <h2><span class="sec-num">07</span> Риски и технические решения</h2>
+      <p class="lede">Пункты R-1…R-6 проверены по исходному коду официальной библиотеки <code>CG_RadSens</code>.</p>
+
+      <div class="risk-grid">
+
+        <div class="risk sev-high" id="r1">
+          <div class="risk-head"><span class="risk-id">R-1</span><span class="risk-title">Счётчик импульсов 16-битный и сбрасывается при чтении</span></div>
+          <p>Регистр <code>0x09</code> отдаёт накопленное с прошлого чтения и обнуляется. Максимум 65 535. При темпе 4200 имп/с счётчик переполнится за <strong>≈ 15,6 с</strong>.</p>
+          <div class="risk-fix">
+            <b>Решение:</b> опрашивать строго раз в секунду — запас более чем десятикратный.
+            С трубкой чувствительностью 60–75 имп/мкР тот же темп счёта соответствует большей
+            мощности дозы, то есть запас по времени <strong>не уменьшается</strong>.
+          </div>
+        </div>
+
+        <div class="risk sev-med" id="r2">
+          <div class="risk-head"><span class="risk-id">R-2</span><span class="risk-title">Статическое окно на старте недостоверно</span></div>
+          <p>Первые минуты работы скользящее окно статического периода заполнено не полностью — значение занижено.</p>
+          <div class="risk-fix"><b>Решение:</b> поля <code>warmupPct</code> и <code>staticValid</code>; UI показывает прогресс вместо вводящего в заблуждение числа (FR-11).</div>
+        </div>
+
+        <div class="risk sev-high">
+          <div class="risk-head"><span class="risk-id">R-3</span><span class="risk-title">Библиотека возвращает 0 и при ошибке, и при реальном нуле</span></div>
+          <p><code>getRadIntensyDynamic()</code> и <code>getRadIntensyStatic()</code> при неудачном <code>i2c_read</code> возвращают <code>0</code>. Отличить «датчик отвалился» от «ноль излучения» невозможно.</p>
+          <div class="risk-fix"><b>Решение:</b> драйвер пингует ID <code>0x7D</code>, хранит последнее валидное значение и флаг <code>sensorOnline</code>. UI не покажет «0 мкР/ч» при обрыве связи.</div>
+        </div>
+
+        <div class="risk sev-med">
+          <div class="risk-head"><span class="risk-id">R-4</span><span class="risk-title">Расхождение версий прошивки платы</span></div>
+          <p>Заголовок библиотеки содержит регистры <code>0x14</code> (LED) и <code>0x0C</code> (LP), которых нет в приложенном даташите.</p>
+          <div class="risk-fix"><b>Решение:</b> читать версию прошивки (<code>0x01</code>) и показывать в диагностике; расширенные регистры не использовать, пока версия не подтверждена.</div>
+        </div>
+
+        <div class="risk sev-low">
+          <div class="risk-head"><span class="risk-id">R-5</span><span class="risk-title">Официальный пример OLED мерцает</span></div>
+          <p>В <code>examples/RadSens_OLED</code> используется <code>GyverOLED&lt;SSD1306_128x64, OLED_NO_BUFFER&gt;</code>.</p>
+          <div class="risk-fix"><b>Решение:</b> у ESP32 520 КБ RAM, кадровый буфер — 1 КБ. Буферизованный режим и <code>flush()</code> (NFR-3).</div>
+        </div>
+
+        <div class="risk sev-low">
+          <div class="risk-head"><span class="risk-id">R-6</span><span class="risk-title">Устаревший API звука в примерах</span></div>
+          <p>Примеры используют <code>tone()</code> и <code>ledcSetup()</code> эпохи Arduino-ESP32 2.x; в ядре 3.x API ШИМ изменился.</p>
+          <div class="risk-fix"><b>Решение:</b> на этапе 1 звука нет. При добавлении — актуальный <code>ledcAttach</code>.</div>
+        </div>
+
+        <div class="risk sev-high">
+          <div class="risk-head"><span class="risk-id">R-7</span><span class="risk-title">Неверная чувствительность в 0x12</span></div>
+          <p>Заводское значение 105 относится к другой трубке. При реальной чувствительности СБМ-20 60–75 имп/мкР показания занижаются <strong>на 29–43%</strong>.</p>
+          <div class="risk-fix"><b>Решение:</b> обязательная проверка и запись <code>0x12</code> при старте (<a href="#calibration">раздел 05</a>), предупреждение на экране при неудаче (FR-13), запрет на «молчаливую» работу с чужим коэффициентом.</div>
+        </div>
+
+        <div class="risk sev-med">
+          <div class="risk-head"><span class="risk-id">R-8</span><span class="risk-title">Запись в регистры сохраняется в NVM</span></div>
+          <p><code>0x10</code> (адрес) и <code>0x12</code> (чувствительность) пишутся в энергонезависимую память. Лишние записи расходуют ресурс.</p>
+          <div class="risk-fix"><b>Решение:</b> писать только при реальном расхождении (NFR-5). <strong>Адрес устройства (<code>0x10</code>) на этапе 1 не трогать вообще</strong> — менять его причин нет.</div>
+        </div>
+
+        <div class="risk sev-high">
+          <div class="risk-head"><span class="risk-id">R-9</span><span class="risk-title">Высоковольтная цепь вынесена на внешние клеммы</span></div>
+          <p>400 В идут по кабелю за пределы платы, на клеммы и к трубке. Это одновременно вопрос электробезопасности и источник наводок.</p>
+          <div class="risk-fix"><b>Решение:</b> требования по изоляции, полярности и прокладке из раздела 4.4; обязательные проверки из 4.5.</div>
+        </div>
+
+        <div class="risk sev-med">
+          <div class="risk-head"><span class="risk-id">R-10</span><span class="risk-title">Полярность трубки</span></div>
+          <p>При обратном включении СБМ-20 не даёт импульсов — легко принять за неисправность схемы.</p>
+          <div class="risk-fix"><b>Решение:</b> проверить полярность по маркировке до первого включения; первым делом убедиться в наличии счёта.</div>
+        </div>
+
+        <div class="risk sev-med">
+          <div class="risk-head"><span class="risk-id">R-11</span><span class="risk-title">Документация описывает не ту конфигурацию</span></div>
+          <p>Даташит RadSens содержит метрологические и механические характеристики модуля с другой трубкой. Прямой перенос их на RadSensor + СБМ-20 некорректен.</p>
+          <div class="risk-fix"><b>Решение:</b> в документации на изделие явно разделять «взято из даташита RadSens», «взято из паспорта СБМ-20» и «подлежит измерению».</div>
+        </div>
+
+      </div>
+
+      <h3>Проверка на живых числах</h3>
+      <p>
+        Двигайте ползунки — расчёт идёт по формулам из даташита. Второй ползунок
+        показывает, как смена чувствительности сдвигает границу диапазона.
+      </p>
+
+      <div class="calc">
+        <div class="calc-row">
+          <div>
+            <div class="fact-k">Мощность дозы</div>
+            <div class="calc-value" id="calcRad">10,0<small>мкР/ч</small></div>
+          </div>
+          <div id="calcBadge" class="badge ok">запас есть</div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Шкала мощности дозы</span><span class="ctrl-hint">логарифмическая</span></div>
+          <div class="range-wrap">
+            <input type="range" id="calcRange" min="0" max="1000" value="0" step="1"
+                   aria-label="Мощность дозы, мкР/ч">
+            <div class="range-tick" id="rangeTick" title="Оценочная верхняя граница диапазона"></div>
+          </div>
+          <div class="calc-scale">
+            <span>10</span><span>100</span><span>1 000</span><span>10 000</span><span>100 000</span><span>1 000 000</span>
+          </div>
+          <div class="calc-ticklabel" id="tickLabel">▲ предел ~226 000 мкР/ч</div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label">
+            <span>Чувствительность трубки</span>
+            <span class="ctrl-value"><b id="sensValue">67</b> имп/мкР</span>
+          </div>
+          <div class="range-wrap">
+            <input type="range" id="sensRange" min="60" max="110" value="67" step="1"
+                   aria-label="Чувствительность, имп/мкР" class="range-plain">
+            <div class="range-tick" id="sensTick" title="Заводское значение 105 имп/мкР"></div>
+          </div>
+          <div class="calc-scale"><span>60 · минимум СБМ-20</span><span>85</span><span>110</span></div>
+          <div class="calc-ticklabel" id="sensTickLabel">105 — заводское значение платы</div>
+        </div>
+
+        <div class="calc-out">
+          <div class="calc-cell">
+            <div class="ck">Импульсов в секунду</div>
+            <div class="cv" id="calcPps">0,19</div>
+          </div>
+          <div class="calc-cell">
+            <div class="ck">Переполнение 16 бит через</div>
+            <div class="cv" id="calcOverflow">4,0 сут</div>
+          </div>
+          <div class="calc-cell">
+            <div class="ck">Запас при опросе 1 Гц</div>
+            <div class="cv" id="calcMargin">×336 000</div>
+          </div>
+          <div class="calc-cell">
+            <div class="ck">Оценочный диапазон</div>
+            <div class="cv" id="calcRangeOut" style="font-size:14px">23 … 226 000</div>
+          </div>
+        </div>
+
+        <div class="calc-warn" id="calcWarn"></div>
+
+        <p style="margin:16px 0 0;font-size:13.5px;color:var(--text-faint)" id="calcNote"></p>
+      </div>
+    </section>
+
+    <!-- ---------- 08 ИНТЕРФЕЙС ---------- -->
+    <section id="ui">
+      <h2><span class="sec-num">08</span> Пользовательский интерфейс</h2>
+
+      <h3>8.1 Особенность жёлто-голубого OLED</h3>
+      <div class="callout info">
+        <div class="callout-icon">i</div>
+        <div class="callout-body">
+          <div class="callout-title">Цвет физически не управляется попиксельно</div>
+          <p>
+            У жёлто-голубых модулей верхние <strong>16 строк</strong> пикселей жёлтые,
+            нижние <strong>48</strong> — голубые. Границу обойти нельзя, поэтому жёлтая зона
+            отдаётся под статусную строку, голубая — под данные.
+          </p>
+        </div>
+      </div>
+
+      <h3>8.2 Макет экрана и все состояния</h3>
+      <p>Переключите состояние, чтобы увидеть, как экран ведёт себя в каждой ситуации.</p>
+
+      <div class="oled-stage">
+        <div class="oled-frame">
+          <div class="oled-screen">
+            <svg viewBox="0 0 128 64" role="img" aria-label="Макет OLED-экрана 128 на 64">
+              <rect x="0" y="0" width="128" height="16" fill="#0d0d02"/>
+              <rect x="0" y="16" width="128" height="48" fill="#000204"/>
+
+              <g class="o-st active" data-state="normal">
+                <text class="o-y" x="2" y="11">ДОЗИМЕТР</text>
+                <text class="o-y" x="126" y="11" text-anchor="end">● OK</text>
+                <line class="o-sep" x1="0" y1="16.5" x2="128" y2="16.5"/>
+                <text class="o-big" x="2" y="35">23.5</text>
+                <text class="o-unit" x="46" y="35">мкР/ч</text>
+                <text class="o-b" x="2" y="45">Дин   23.5 мкР/ч</text>
+                <text class="o-b" x="2" y="53">Стат  21.8 мкР/ч</text>
+                <text class="o-b" x="2" y="61">Имп   0012345</text>
+              </g>
+
+              <g class="o-st" data-state="uncal">
+                <text class="o-y" x="2" y="11">ДОЗИМЕТР</text>
+                <text class="o-y2" x="126" y="11" text-anchor="end">● КАЛИБР</text>
+                <line class="o-sep" x1="0" y1="16.5" x2="128" y2="16.5"/>
+                <text class="o-err" x="64" y="33" text-anchor="middle" style="font-size:8px">НЕ ОТКАЛИБРОВАНО</text>
+                <text class="o-b" x="64" y="46" text-anchor="middle">0x12 = 105, нужно 67</text>
+                <text class="o-b2" x="64" y="56" text-anchor="middle">показания занижены</text>
+              </g>
+
+              <g class="o-st" data-state="nosensor">
+                <text class="o-y" x="2" y="11">ДОЗИМЕТР</text>
+                <text class="o-y2" x="126" y="11" text-anchor="end">● НЕТ</text>
+                <line class="o-sep" x1="0" y1="16.5" x2="128" y2="16.5"/>
+                <text class="o-err" x="64" y="34" text-anchor="middle">НЕТ ДАТЧИКА</text>
+                <text class="o-b2" x="64" y="46" text-anchor="middle">проверьте I2C 0x66</text>
+                <text class="o-b2" x="64" y="56" text-anchor="middle">и питание 3.3 В</text>
+              </g>
+
+              <g class="o-st" data-state="warmup">
+                <text class="o-y" x="2" y="11">ДОЗИМЕТР</text>
+                <text class="o-y" x="126" y="11" text-anchor="end">● OK</text>
+                <line class="o-sep" x1="0" y1="16.5" x2="128" y2="16.5"/>
+                <text class="o-big" x="2" y="35">23.5</text>
+                <text class="o-unit" x="46" y="35">мкР/ч</text>
+                <text class="o-b" x="2" y="45">Дин   23.5 мкР/ч</text>
+                <text class="o-b" x="2" y="54">Прогрев статики  82%</text>
+                <rect class="o-bar-out" x="2" y="56.5" width="124" height="5" rx="1.5"/>
+                <rect class="o-bar-in" x="3" y="57.5" width="99" height="3" rx="1"/>
+              </g>
+
+              <g class="o-st" data-state="over">
+                <text class="o-y" x="2" y="11">ДОЗИМЕТР</text>
+                <text class="o-y2" x="126" y="11" text-anchor="end">● ВЫСОКО</text>
+                <line class="o-sep" x1="0" y1="16.5" x2="128" y2="16.5"/>
+                <text class="o-big" x="2" y="36" style="font-size:12px">&gt;226000</text>
+                <text class="o-unit" x="62" y="36">мкР/ч</text>
+                <text class="o-b" x="2" y="46">Дин   &gt;226000 мкР/ч</text>
+                <text class="o-b" x="2" y="53">Имп   65535+</text>
+                <text class="o-b2" x="2" y="60">вне диапазона датчика</text>
+              </g>
+            </svg>
+          </div>
+          <div class="oled-panel-label">SSD1306 · 128 × 64 · масштаб 1:1 по сетке пикселей</div>
+        </div>
+
+        <div>
+          <div class="fact-k" style="margin-bottom:10px">Состояния экрана</div>
+          <div class="state-list" id="stateList">
+            <button class="state-btn" data-state="normal" aria-pressed="true">
+              <span class="sb-name">Штатный режим</span>
+              <span class="sb-desc">Оба значения и счётчик импульсов</span>
+            </button>
+            <button class="state-btn" data-state="uncal" aria-pressed="false">
+              <span class="sb-name">Не откалибровано</span>
+              <span class="sb-desc">Чувствительность в 0x12 не совпадает с нужной</span>
+            </button>
+            <button class="state-btn" data-state="nosensor" aria-pressed="false">
+              <span class="sb-name">Нет датчика</span>
+              <span class="sb-desc">Обрыв связи I2C, вместо цифр — диагностика</span>
+            </button>
+            <button class="state-btn" data-state="warmup" aria-pressed="false">
+              <span class="sb-name">Прогрев статики</span>
+              <span class="sb-desc">Статическое окно заполнено не полностью</span>
+            </button>
+            <button class="state-btn" data-state="over" aria-pressed="false">
+              <span class="sb-name">Вне диапазона</span>
+              <span class="sb-desc">Выше оценочной верхней границы</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <h3>8.3 Единицы измерения</h3>
+      <p>
+        Плата отдаёт <strong>мкР/ч</strong> — это её native-единица. Перевод в системные
+        мкЗв/ч: <code>1 мкЗв/ч ≈ 100 мкР/ч</code>, то есть деление на 100. Коэффициент
+        зависит от энергии излучения.
+      </p>
+      <div class="callout warn">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Основная единица — мкР/ч</div>
+          <p>
+            Режим мкЗв/ч — опция этапа 2 с явно задокументированным коэффициентом,
+            а не «молчаливая» конвертация.
+          </p>
+        </div>
+      </div>
+
+      <h3>8.4 Ориентация</h3>
+      <p>В официальных примерах экран перевёрнут под конкретный корпус. Ориентация — параметр в <code>config.h</code>, а не зашитая константа.</p>
+    </section>
+
+    <!-- ---------- 09 ПЛАН ---------- -->
+    <section id="plan">
+      <h2><span class="sec-num">09</span> План реализации</h2>
+      <p class="lede">Каждая ступень проверяется на живом железе отдельно, а не отлаживается целиком в конце.</p>
+
+      <div class="timeline">
+        <div class="step">
+          <div class="step-head"><span class="step-num">00</span><span class="step-title">Силовая цепь</span></div>
+          <div class="step-check">TP4056 с защитой, 18650, SA1, MT3608; выставить 5,00 В до подключения ESP32 · <b>проверка:</b> 5,0 В на 5V/VIN, 3,3 В на VDD, зарядка только при SA1 ВЫКЛ, нагрева нет</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">01</span><span class="step-title">Скелет проекта</span></div>
+          <div class="step-check"><code>config.h</code> с целевой чувствительностью, пустой неблокирующий цикл · <b>проверка:</b> прошивается, работает</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">02</span><span class="step-title">I2C-сканер</span></div>
+          <div class="step-check">Найти <code>0x66</code> и <code>0x3C</code> · <b>проверка:</b> оба адреса видны</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">03</span><span class="step-title">DisplayDriver</span></div>
+          <div class="step-check">Инициализация SSD1306 + тестовая картинка · <b>проверка:</b> экран показывает, не мерцает</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">04</span><span class="step-title">RadSensDriver</span></div>
+          <div class="step-check">init, ID <code>0x7D</code>, версия прошивки · <b>проверка:</b> диагностика читается</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">05</span><span class="step-title">Калибровка</span></div>
+          <div class="step-check">Чтение, сравнение, запись <code>0x12</code>, перечитывание · <b>проверка:</b> значение в регистре совпадает с заданным</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">06</span><span class="step-title">Проверки железа</span></div>
+          <div class="step-check">Анодное напряжение, полярность, отсутствие ложных счётов · <b>проверка:</b> есть счёт от источника, нет счёта без него</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">07</span><span class="step-title">Измерение</span></div>
+          <div class="step-check">Чтение интенсивностей и импульсов, <code>DosimeterService</code> · <b>проверка:</b> значения меняются, импульсы растут</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">08</span><span class="step-title">UiRenderer</span></div>
+          <div class="step-check">Полная раскладка и все состояния · <b>проверка:</b> FR-8…FR-13 выполнены</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">09</span><span class="step-title">Отказоустойчивость</span></div>
+          <div class="step-check">Обрыв связи, прогрев статики · <b>проверка:</b> отключение датчика на ходу не вешает устройство</div>
+        </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">10</span><span class="step-title">Прогон</span></div>
+          <div class="step-check">30+ минут непрерывной работы, сверка с эталоном · <b>проверка:</b> значения стабильны</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 10 ОТКРЫТЫЕ ВОПРОСЫ ---------- -->
+    <section id="open">
+      <h2><span class="sec-num">10</span> Открытые вопросы</h2>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:70px">ID</th><th style="width:300px">Вопрос</th><th>Рекомендация</th></tr></thead>
+          <tbody>
+            <tr><td class="id-cell">O-1</td><td>Arduino IDE или PlatformIO?</td><td><strong>PlatformIO.</strong> Проект разрастается до нескольких модулей, нужна воспроизводимая сборка и фиксация версий</td></tr>
+            <tr><td class="id-cell">O-2</td><td>Библиотека OLED: <code>GyverOLED</code> или <code>U8g2</code>?</td><td><strong>GyverOLED</strong> — есть русский шрифт, использована в официальных примерах</td></tr>
+            <tr><td class="id-cell">O-3</td><td>Какое значение писать в <code>0x12</code>?</td><td>Паспортное для конкретного экземпляра; при отсутствии — <strong>67</strong> (середина диапазона) с пометкой об остаточной погрешности ±20%</td></tr>
+            <tr><td class="id-cell">O-4</td><td>Есть ли способ проверить калибровку по эталону?</td><td>Желательно: без эталона остаточная погрешность ±20% неустранима</td></tr>
+            <tr><td class="id-cell">O-5</td><td>Нужна ли кнопка на этапе 1?</td><td><strong>Нет.</strong> Первый кандидат в этап 2</td></tr>
+            <tr><td class="id-cell">O-6</td><td>Корпус / крепление трубки?</td><td>Для RadSensor есть готовые 3D-модели в официальном репозитории — стоит учесть</td></tr>
+            <tr><td class="id-cell">O-7</td><td>Какие именно платы TP4056 и MT3608?</td><td>Нужны TP4056 с защитой (DW01A + FS8205A) и регулируемый MT3608. Проверить маркировку модулей до сборки; при других вариантах — сверить схему с их цоколёвкой</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- 11 ВНЕ СКОУПА ---------- -->
+    <section id="outofscope">
+      <h2><span class="sec-num">11</span> Что осознанно не делается на этапе 1</h2>
+      <div class="chips">
+        <span class="chip no">Wi-Fi</span>
+        <span class="chip no">Веб-интерфейс</span>
+        <span class="chip no">MQTT / Народный мониторинг</span>
+        <span class="chip no">Лог на microSD</span>
+        <span class="chip no">Кнопки и меню</span>
+        <span class="chip no">Звуковая сигнализация</span>
+        <span class="chip no">Внешний импульсный выход INT (не выведен)</span>
+        <span class="chip no">Графики и тренды</span>
+        <span class="chip no">Контроль заряда 18650</span>
+        <span class="chip no">Глубокий сон</span>
+        <span class="chip no">Запись адреса устройства 0x10</span>
+        <span class="chip no">Управление HV 0x11</span>
+      </div>
+      <div class="callout info" style="margin-top:20px">
+        <div class="callout-icon">i</div>
+        <div class="callout-body">
+          <div class="callout-title">Аппаратная цепь 18650 уже в схеме</div>
+          <p>
+            TP4056 с защитой + MT3608 + SA1 добавлены в версии 0.3, поэтому автономное питание
+            является частью схемы сборки. Глубокий сон, контроль напряжения/заряда 18650 и индикация
+            низкого заряда в прошивке остаются на этап 2.
+          </p>
+        </div>
+      </div>
+      <div class="callout warn" style="margin-top:20px">
+        <div class="callout-icon">~</div>
+        <div class="callout-body">
+          <div class="callout-title">Запись чувствительности исключена из этого списка</div>
+          <p>
+            В версии 0.1 запись в регистры платы была запрещена целиком. Теперь
+            запись <code>0x12</code> <strong>обязательна</strong> — без неё показания
+            занижены на 29–43%. См. <a href="#calibration">раздел 05</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 12 ИСТОЧНИКИ ---------- -->
+    <section id="sources">
+      <h2><span class="sec-num">12</span> Источники</h2>
+      <ul class="src-list">
+        <li>
+          <strong>RadSens_datasheet_RU.pdf</strong> — локальный файл в корне проекта
+          <span class="src-note">CG002-1, ноябрь 2022 · описывает RadSens 1v6/2v6 со СБМ20-1; переносится на RadSensor не полностью</span>
+        </li>
+        <li>
+          <a href="https://github.com/climateguard/RadSens" target="_blank" rel="noopener">Официальная библиотека RadSens</a>
+          <span class="src-note"><code>src/CG_RadSens.h</code>, <code>src/CG_RadSens.cpp</code> — реальный API и поведение регистров</span>
+        </li>
+        <li>
+          <a href="https://github.com/climateguard/RadSens/blob/master/examples/RadSensor/RadSensor.ino" target="_blank" rel="noopener">Официальный пример RadSensor</a>
+          <span class="src-note">подтверждает совместимость платы с библиотекой <code>CG_RadSens</code></span>
+        </li>
+        <li>
+          <a href="https://github.com/climateguard/RadSens/blob/master/examples/RadSens_OLED/RadSens_OLED.ino" target="_blank" rel="noopener">Официальный пример RadSens + OLED</a>
+          <span class="src-note">основа для проверки рисков R-5 и R-6</span>
+        </li>
+        <li>
+          <strong>Паспортные данные СБМ-20</strong> — предоставлены заказчиком
+          <span class="src-note">60–75 имп/мкР, разброс до ±20%, 400 В, 0,05–3 МэВ</span>
+        </li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>
+        Документ v0.3 · этап проектирования. Реализация — следующий шаг.<br>
+        Исходная markdown-версия: <code>docs/01-requirements-architecture.md</code>
+      </p>
+    </footer>
+
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

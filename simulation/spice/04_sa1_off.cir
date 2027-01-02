@@ -1,0 +1,21 @@
+    * SA1 OFF: load must be isolated
+    .param VBAT=3.7
+    Vbat bint 0 DC {VBAT}
+    Rbat bint bplus 0.08
+    Rprot bplus outplus 0.04
+    Rsw outplus mtin 1e12
+    Rbleed mtin 0 100k
+    V5raw v5raw 0 DC 5.0
+    Sout v5raw v5 mtin 0 SWOUT
+    .model SWOUT SW(Ron=0.001 Roff=1e9 Vt=1.5 Vh=0.3)
+    Rout v5 v5n 0.15
+    Vctrl ctrl 0 DC 5.4
+    Gload v5n 0 ctrl 0 0.12
+    Bin mtin 0 I = (V(v5n)*0.12*V(ctrl))/(0.85*(V(mtin)+0.1))
+    .control
+    set noaskquit
+    op
+print v(outplus) v(mtin) v(v5n) i(vbat)
+    quit
+    .endc
+    .end
